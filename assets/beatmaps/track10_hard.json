@@ -17,7 +17,7 @@
   },
   {
     "time": 6176,
-    "type": "front"
+    "type": "left"
   },
   {
     "time": 7059,
@@ -37,7 +37,7 @@
   },
   {
     "time": 9706,
-    "type": "front"
+    "type": "right"
   },
   {
     "time": 10588,
@@ -177,7 +177,7 @@
   },
   {
     "time": 48529,
-    "type": "front"
+    "type": "left"
   },
   {
     "time": 49412,
@@ -197,7 +197,7 @@
   },
   {
     "time": 52059,
-    "type": "front"
+    "type": "right"
   },
   {
     "time": 52941,

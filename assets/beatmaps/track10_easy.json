@@ -1,56 +1,22 @@
 [
   {
-    "time": 3529,
-    "type": "up"
+    "time": 3538,
+    "type": "shoulder_L",
+    "duration": 6838
   },
   {
-    "time": 4412,
-    "type": "down"
+    "time": 5303,
+    "type": "right",
+    "duration": 5074
   },
   {
-    "time": 5294,
-    "type": "up"
-  },
-  {
-    "time": 6176,
-    "type": "down"
-  },
-  {
-    "time": 7059,
-    "type": "up"
-  },
-  {
-    "time": 7941,
-    "type": "down"
-  },
-  {
-    "time": 8824,
-    "type": "up"
-  },
-  {
-    "time": 9706,
+    "time": 12362,
     "type": "down",
     "duration": 5073
   },
   {
-    "time": 15882,
-    "type": "left"
-  },
-  {
-    "time": 16765,
+    "time": 18538,
     "type": "right"
-  },
-  {
-    "time": 17647,
-    "type": "down"
-  },
-  {
-    "time": 18529,
-    "type": "up"
-  },
-  {
-    "time": 19412,
-    "type": "down"
   },
   {
     "time": 20294,
@@ -60,10 +26,10 @@
   {
     "time": 26471,
     "type": "shoulder_L",
-    "duration": 6617
+    "duration": 7067
   },
   {
-    "time": 27794,
+    "time": 28244,
     "type": "right",
     "duration": 5294
   },
@@ -73,59 +39,39 @@
     "duration": 5074
   },
   {
-    "time": 40588,
+    "time": 40818,
     "type": "down",
     "duration": 5074
   },
   {
     "time": 46765,
     "type": "shoulder_R",
-    "duration": 5956
+    "duration": 6847
   },
   {
-    "time": 47647,
+    "time": 48538,
     "type": "left",
     "duration": 5074
   },
   {
-    "time": 53824,
+    "time": 54715,
     "type": "up",
     "duration": 5073
   },
   {
-    "time": 60000,
+    "time": 61773,
     "type": "shoulder_R",
     "duration": 6838
   },
   {
-    "time": 61765,
+    "time": 63538,
     "type": "left",
     "duration": 5073
   },
   {
-    "time": 67500,
+    "time": 70597,
     "type": "front",
     "duration": 5074
-  },
-  {
-    "time": 73235,
-    "type": "up"
-  },
-  {
-    "time": 74118,
-    "type": "down"
-  },
-  {
-    "time": 75000,
-    "type": "up"
-  },
-  {
-    "time": 75882,
-    "type": "down"
-  },
-  {
-    "time": 76765,
-    "type": "up"
   },
   {
     "time": 78529,
