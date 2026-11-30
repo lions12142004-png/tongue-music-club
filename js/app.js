@@ -12,7 +12,7 @@ import { Sync } from "./sync.js";
 import { SYNC } from "./config.js";
 import { initClub, ClubScenes, ClubPlay } from "./club/scenes.js";   // 追加(1.5.0): Tongue Music Club の演出
 
-export const APP_VERSION = "1.5.18";
+export const APP_VERSION = "1.5.19";
 const MODEL_VERSION = "html2-rfsvm";     // 学習方法を変えたら上げる（保存してある特徴量から自動で学習し直す）
 const FEAT_VERSIONS = ["feat21-v1", "html1-feat21"];   // 特徴量の版（変えたら先頭に足す。古い特徴量は読まずに測り直しへ）
 const MOCK = new URLSearchParams(location.search).has("mock");
@@ -29,8 +29,11 @@ const DEFAULT_CALIB = {
 const DEFAULT_CONFIG = { speed_mult: 5, offset: 0, bgm_vol: 5, se_vol: 1, exposure_offset: 0, exp_v: 1, se_v: 1 };   // 修正(1.5.12): SE音量の初期値 3 → 1   // 修正(1.5.4): 赤色検知の厳しさの初期値 50 → 0（PC版と同じ）
 const CALIB_SKIP_SEC = 0.5, CALIB_SEC_R1 = 2.5, CIRCLE_SEC = 3.0, CALIB_SEC_R2 = CALIB_SKIP_SEC + CIRCLE_SEC;
 // 修正(1.5.1): PC版 1124_1 と同じく、サクッとコース（正面で静止・限界まで出す 1回だけ。チュートリアルなし）を追加
-const CALIB_PLANS = { quick: ["static"], full: ["static", "weak", "circle"] };
-const COURSE_NAMES = { quick: "サクッとコース", full: "じっくりコース" };
+// 追加(1.5.19): 方向を選んで再測定（redo）。選んだ方向だけ、じっくりコースと同じ3回（正面で静止・弱め・顔を動かす）。
+//   左・右は4回目に「反対の肩を下げたまま舌を出す」（shoulder）を足す（譜面で、右の舌と左肩・左の舌と右肩を同時に使うため）
+const CALIB_PLANS = { quick: ["static"], full: ["static", "weak", "circle"], redo: ["static", "weak", "circle"] };
+const COURSE_NAMES = { quick: "サクッとコース", full: "じっくりコース", redo: "方向を選んで再測定" };
+const REDO_SHOULDER = { right: { angle: -20, name: "左肩" }, left: { angle: 20, name: "右肩" } };   // 舌の方向 → 下げる肩（angle は vision.js の肩の判定と同じ）
 const CALIB_STEPS = [
   { key: "face", name: "正面（舌なし）", desc: "軽く口を開け、舌をしまい、カメラの正面を向いた通常の状態で記録してください", min_val: 0 },
   { key: "face_open", name: "口を開けただけ", desc: "舌は出さずに、口を大きく開けた状態で記録してください", min_val: 0 },
@@ -88,7 +91,7 @@ function timingStats(a) {
 }
 // 追加(1.4.0): ランキングのユーザー名に使える文字（受け口・PC版と同じ）
 const NAME_RE = /^[A-Za-z0-9_\-぀-ゟ゠-ヿ㐀-䶿一-鿿々〆０-９Ａ-Ｚａ-ｚ]{1,8}$/;
-const WAKE_SCENES = new Set(["OPENING", "OVATION", "PLACEMENT", "CALIB_INTRO", "CALIBRATION", "CALIB_CONFIRM", "TUTORIAL_INTRO", "TRAINING",
+const WAKE_SCENES = new Set(["OPENING", "OVATION", "PLACEMENT", "CALIB_INTRO", "CALIB_SELECT", "CALIBRATION", "CALIB_CONFIRM", "TUTORIAL_INTRO", "TRAINING",
   "PLAYING", "PAUSE", "PAUSE_RULE", "PAUSE_CONFIRM", "RESUME_COUNTDOWN", "CHECK_DETECTION"]);
 
 const VANISHING_Y = 150, JUDGE_Y = 400, LANE_WIDTH_TOP = 20, LANE_WIDTH_BOTTOM = 68;
@@ -581,17 +584,29 @@ class App {
   // =====================================================
   // 測定（キャリブレーション）
   // =====================================================
-  startCalibration(mode = "full") {
+  startCalibration(mode = "full", opts = {}) {
     this.calibMode = CALIB_PLANS[mode] ? mode : "full";
+    // 追加(1.5.19): 方向を選んで再測定。選んだ方向（上下左右前の順）と、チュートリアルをするか
+    this.redoDirs = this.calibMode === "redo" ? NORMA_ORDER.filter((d) => (opts.dirs || []).includes(d)) : [];
+    this.redoTutorial = this.calibMode === "redo" && !!opts.tutorial;
+    if (this.calibMode === "redo" && !this.redoDirs.length) return;
     this.calibIdx = 0; this.calibRound = 1;
-    this.tempCalib = clone(DEFAULT_CALIB);
+    this.tempCalib = this.calibMode === "redo" ? clone(this.userCalib) : clone(DEFAULT_CALIB);   // 再測定は、選ばなかった方向の基準値をそのまま使う
     this.calibDatasetNew = {}; this.calibRoundNew = {};
     this.pendingCalib = null; this.pendingFeats = [];
     this.calibMsg = "";
     this.cancelRecording();
     this.setScene("CALIBRATION");
   }
-  calibPlanArr() { return CALIB_PLANS[this.calibMode] || CALIB_PLANS.full; }
+  calibPlanArr() {
+    const base = CALIB_PLANS[this.calibMode] || CALIB_PLANS.full;
+    if (this.calibMode !== "redo") return base;
+    const st = this.calibStepList()[this.calibIdx];
+    return st && REDO_SHOULDER[st.key] ? [...base, "shoulder"] : base;
+  }
+  // 追加(1.5.19): 今回測る項目（再測定なら選んだ方向だけ。舌なしの測定はしない）
+  calibStepList() { return this.calibMode === "redo" ? CALIB_STEPS.filter((st) => (this.redoDirs || []).includes(st.key)) : CALIB_STEPS; }
+  canRedoCalib() { return !!this.model && ["face", ...NORMA_ORDER].every((k) => (this.calibDataset[k] || []).length > 0); }
   curCond() { return this.calibPlanArr()[this.calibRound - 1]; }
   cancelRecording() {
     this.calibPhase = "idle"; this.calibStartT = 0;
@@ -604,14 +619,17 @@ class App {
   // 測定の記録（カメラの新しいフレームごと）
   calibOnFrame() {
     if (this.calibPhase !== "recording") return;
-    const e = this.engine, step = CALIB_STEPS[this.calibIdx];
+    const e = this.engine, step = this.calibStepList()[this.calibIdx];
     const isFace = step.key.startsWith("face");
     const cond = this.curCond();
     const warn = e.state.faceWarning;
     const now = performance.now() / 1000;
     const pack = e.featPack;
     // 1・2回目（正面で静止）は、舌のステップで顔向き警告が出たら記録をやり直す
-    const resetNow = !pack || (cond !== "circle" && !isFace && warn !== "");
+    // 追加(1.5.19): 肩を下げる回は、決めた肩が下がっている間だけ記録する（上がったら記録をやり直す）
+    const sh = cond === "shoulder" ? REDO_SHOULDER[step.key] : null;
+    const shoulderNg = !!sh && (e.state.shoulderMissing || e.state.shoulderAngle !== sh.angle);
+    const resetNow = !pack || (cond !== "circle" && !isFace && warn !== "") || shoulderNg;
     if (resetNow) { this.calibStartT = now; this.calibSamples = []; this.calibFeatSamples = []; this.lastCalibId = -1; this.calibWaiting = true; return; }
     this.calibWaiting = false;
     const elapsed = now - this.calibStartT;
@@ -658,7 +676,7 @@ class App {
       avg[axis] = tr.length ? tr.reduce((a, b) => a + b, 0) / tr.length : 0;
     }
     for (const ax of INT_KEYS) avg[ax] = Math.trunc(avg[ax] ?? 0);
-    const key = CALIB_STEPS[this.calibIdx].key;
+    const key = this.calibStepList()[this.calibIdx].key;
     if (key === "up") {
       const rv = samples.map((s) => s.lip_ratio ?? 1.0).sort((a, b) => a - b);
       const tc = Math.trunc(rv.length * 0.1);
@@ -671,7 +689,7 @@ class App {
   }
   // PC版 commit_calib_step
   async commitCalibStep() {
-    const step = CALIB_STEPS[this.calibIdx], k = step.key;
+    const step = this.calibStepList()[this.calibIdx], k = step.key;
     const profile = { ...this.pendingCalib };
     if (!k.startsWith("face") && (profile[k] ?? 0) < step.min_val) profile[k] = step.min_val;
     const label = k.startsWith("face") ? "face" : k;   // face_open も「舌なし」として学習
@@ -682,10 +700,11 @@ class App {
     if (k === "face" && this.calibRound === this.calibPlanArr().length) { this.userCalib.face = { ...this.tempCalib.face }; this.engine.userCalib = this.userCalib; }
     if (this.calibRound < this.calibPlanArr().length) { this.calibRound++; this.cancelRecording(); this.setScene("CALIBRATION"); return; }
     this.calibRound = 1; this.calibIdx++;
-    if (this.calibIdx < CALIB_STEPS.length) { this.cancelRecording(); this.setScene("CALIBRATION"); return; }
+    if (this.calibIdx < this.calibStepList().length) { this.cancelRecording(); this.setScene("CALIBRATION"); return; }
     await this.finishCalibration();
   }
   async finishCalibration() {
+    if (this.calibMode === "redo") return this.finishRedoCalibration();
     this.trainBg = "tablet"; this.setScene("TRAINING"); this.trainMsg = "判定のモデルを作っています"; this.trainProgress = 0;
     this.userCalib = clone(this.tempCalib);
     this.calibDataset = this.calibDatasetNew; this.calibRoundData = this.calibRoundNew;
@@ -706,6 +725,37 @@ class App {
     }
     this.tutorialData = { up: [], down: [], left: [], right: [], front: [] };
     this.setScene("TUTORIAL_INTRO");
+  }
+
+  // 追加(1.5.19): 方向を選んで再測定 → 選んだ方向の測定データだけを入れ替えて、学習し直す（ほかの方向・舌なしのデータはそのまま）
+  async finishRedoCalibration() {
+    this.trainBg = "tablet"; this.setScene("TRAINING"); this.trainMsg = "判定のモデルを作り直しています"; this.trainProgress = 0;
+    const dirs = this.redoDirs.slice();
+    const old = { calib: clone(this.userCalib), dataset: this.calibDataset, roundData: this.calibRoundData, model: this.model, meta: this.modelMeta };
+    const dataset = { ...this.calibDataset }, roundData = {};
+    for (const d of dirs) dataset[d] = (this.calibDatasetNew[d] || []).slice();
+    for (const [key, v] of Object.entries(this.calibRoundData || {})) if (!dirs.includes(key.split("|")[0])) roundData[key] = v;
+    Object.assign(roundData, this.calibRoundNew);
+    this.userCalib = clone(this.tempCalib); this.engine.userCalib = this.userCalib;
+    this.calibDataset = dataset; this.calibRoundData = roundData;
+    try {
+      const diag = await this.runWorker({ type: "diagnose", roundData: this.calibRoundData });
+      this.diag = diag.result; await dbSet("diag:" + this.user.id, this.diag);
+    } catch (e) { console.warn(e); }
+    const ok = await this.trainAndSave();
+    if (!ok) {   // 失敗したら、再測定の前の状態に戻す
+      this.userCalib = old.calib; this.engine.userCalib = this.userCalib;
+      this.calibDataset = old.dataset; this.calibRoundData = old.roundData;
+      this.model = old.model; this.modelMeta = old.meta; this.engine.model = this.model;
+      this.calibMode = "full"; this.redoDirs = [];
+      this.popup("学習に失敗しました（再測定の前の判定のままです）", 4000, COL.red); this.setScene("SONG_SELECT"); return;
+    }
+    this.user.calibRedoAt = jst(); this.user.calibRedoDirs = dirs.join(",");
+    await this.saveUser();
+    this.logCalib({ at: jst(), kind: "recalibration(" + dirs.map((d) => DIR_JA[d]).join("・") + ")", test_correct: "", missed_dirs: "", model_version: this.modelVersionStr() });
+    if (this.redoTutorial) { this.tutorialData = { up: [], down: [], left: [], right: [], front: [] }; this.setScene("TUTORIAL_INTRO"); return; }
+    this.calibMode = "full"; this.redoDirs = [];
+    this.testState = "IDLE"; this.go("CHECK_DETECTION", "zoom_out");
   }
 
   // 学習（Web Worker）。使えない端末では画面側で学習する
@@ -772,15 +822,16 @@ class App {
   drawCalibrationBody() {   // 修正(1.5.0): 背景（タブレット）は scenes.js が描く
     const s = this.scr, e = this.engine;
     this.calibUpdate();
-    const step = CALIB_STEPS[this.calibIdx], k = step.key, cond = this.curCond();
+    const step = this.calibStepList()[this.calibIdx], k = step.key, cond = this.curCond();
     const raw = e.raw;
-    s.text(`ステップ ${this.calibIdx + 1}/${CALIB_STEPS.length}`, 16, 14, FS.sm, "#999");
-    const head = k.startsWith("face") ? "舌なし状態の測定" : "舌の初期測定";
+    s.text(`ステップ ${this.calibIdx + 1}/${this.calibStepList().length}`, 16, 14, FS.sm, "#999");
+    const head = k.startsWith("face") ? "舌なし状態の測定" : this.calibMode === "redo" ? "舌の再測定" : "舌の初期測定";
     s.textC(this.calibPlanArr().length > 1 ? `${head} (${this.calibRound}/${this.calibPlanArr().length}回目)` : `${head}（${COURSE_NAMES[this.calibMode]}）`, 8, FS.lg, COL.yellow, 520);
     // 修正(1.5.5): 弱めに出す回・顔を動かす回は「限界まで」と出さない（PC版 1124_4 と同じ）
     let desc = step.desc;
     if (!k.startsWith("face") && cond === "weak") desc = `舌を【${step.name}】に、1回目より少し弱めに出した状態で記録してください`;
     else if (!k.startsWith("face") && cond === "circle") desc = `舌を【${step.name}】に普通の強さで出したまま、顔を動かして記録してください`;
+    else if (cond === "shoulder") desc = `【${REDO_SHOULDER[k].name}】を下げたまま、舌を【${step.name}】に普通の強さで出して記録してください`;
     s.textC(desc, 50, FS.sm, rgb(230, 230, 230));
     // 説明画像（顔を動かす回は、代わりに点のアニメーション）
     // 修正(1.5.5): ① → ② → ③ の絵を並べる（絵が読み込めていないときだけ、今までの1枚絵）
@@ -792,7 +843,11 @@ class App {
     // 修正(1.5.1): 現在値は、測定している方向の値だけ（弱めに出す回にも出す）
     // 修正(1.5.5): 上方向も唇の比率は出さず、現在値の下に説明（PC版 1124_4 と同じ）
     const oneVal = k in DIR_JA_CAL ? `現在値（${step.name}）: ${raw[k] ?? 0}` : "";
-    if (cond === "weak" && !k.startsWith("face")) {
+    if (cond === "shoulder") {
+      const sh = REDO_SHOULDER[k], down = !e.state.shoulderMissing && e.state.shoulderAngle === sh.angle;
+      s.textC(down ? `${sh.name}：下がっています。舌を${step.name}に出して、正面で静止してください` : `${sh.name}をしっかり下げてください`, ty, FS.md, down ? COL.green : COL.yellow);
+      if (oneVal) s.textC(oneVal, ty + 32, FS.sm, rgb(255, 230, 109));
+    } else if (cond === "weak" && !k.startsWith("face")) {
       s.textC(`${step.name}に「1回目より少し弱めに」出して、正面で静止してください`, ty, FS.md, COL.yellow);
       if (oneVal) s.textC(oneVal, ty + 32, FS.sm, rgb(255, 230, 109));
     } else if (cond === "circle") {
@@ -817,7 +872,10 @@ class App {
     let warn = e.state.faceWarning;
     if (cond !== "circle" && k.startsWith("face")) warn = "";
     if (cond === "circle" && warn) warn = "動かしすぎ（この間は記録されません）";
-    if (this.calibPhase === "recording" && this.calibWaiting && cond !== "circle") warn = (warn || "顔の向きを直してください") + "（直すと記録が始まります）";
+    if (this.calibPhase === "recording" && this.calibWaiting && cond !== "circle") {
+      const shNg = cond === "shoulder" && (e.state.shoulderMissing || e.state.shoulderAngle !== REDO_SHOULDER[k].angle);
+      warn = shNg && !warn ? `${REDO_SHOULDER[k].name}を下げてください（下げると記録が始まります）` : (warn || "顔の向きを直してください") + "（直すと記録が始まります）";
+    }
     if (!e.faceFound && this.calibPhase !== "idle") warn = "顔が見つかりません";
     if (warn) s.textC(warn, 318, FS.md, COL.red);
     else if (this.calibMsg) s.textC(this.calibMsg, 318, FS.md, COL.red);
@@ -860,7 +918,7 @@ class App {
       btnText(`記録中… 残り ${Math.max(0, total - el).toFixed(1)}秒`, COL.white);
     } else if (this.calibPhase === "countdown") {
       // 修正(1.5.1): 舌を出さない測定では「舌を出して」と出さない
-      const waitMsg = k === "face" ? "舌はしまったまま、お待ちください" : k === "face_open" ? "口を開けたまま、お待ちください" : "舌を出して待ってください";
+      const waitMsg = k === "face" ? "舌はしまったまま、お待ちください" : k === "face_open" ? "口を開けたまま、お待ちください" : cond === "shoulder" ? "肩を下げて、舌を出して待ってください" : "舌を出して待ってください";
       btnText(waitMsg, COL.white);
     } else {
       s.rrect(bx, by, bw, bh, 8, COL.teal);
@@ -879,10 +937,12 @@ class App {
     else {
       const how = { down: ["アゴにつけるように", "限界まで下に出す"], up: ["鼻につけるように", "限界まで上に出す"] }[k] || ["限界まで", `${ja}に出す`];
       steps = [["guide_open", ["大きく口を開ける"]], ["guide_" + k, cond === "weak" ? ["1回目より少し", `弱めに${ja}に出す`] : how], press];
+      // 追加(1.5.19): 肩を下げる回は、先頭に「肩を下げる」を足して4枚
+      if (cond === "shoulder") steps = [[k === "right" ? "shoulder_L" : "shoulder_R", [`${REDO_SHOULDER[k].name}を`, "下げる"]], ["guide_open", ["大きく口を開ける"]], ["guide_" + k, ["普通の強さで", `${ja}に出す`]], press];
     }
     const ok = (n) => { const im = s.images[n]; return n === "tap" || (im && im.complete && im.naturalWidth); };
     if (!steps.every(([n]) => ok(n))) return false;
-    const pw = 84, ph = 127, gapX = 168, n = steps.length, x0 = W / 2 - (n - 1) * gapX / 2, nums = "①②③";
+    const pw = 84, ph = 127, n = steps.length, gapX = n > 3 ? 150 : 168, x0 = W / 2 - (n - 1) * gapX / 2, nums = "①②③④";
     steps.forEach(([img, caps], i) => {
       const cx = x0 + i * gapX, x = cx - pw / 2;
       s.ctx.fillStyle = "rgba(12,4,8,0.9)"; s.ctx.fillRect(x + 3, top + 4, pw, ph);   // 影
@@ -892,6 +952,9 @@ class App {
         s.text("記録する", cx, top + 56, 15, COL.bg, "center");
         s.circle(cx + 14, top + 84, 11, "rgba(255,224,196,0.95)", rgb(150, 110, 90), 2);
         s.circle(cx + 14, top + 84, 20, null, "rgba(255,255,255,0.55)", 2);
+      } else if (img.startsWith("shoulder_")) {   // 肩のアイコン（正方形）は、縦横比を保って真ん中に置く
+        s.rrect(x, top, pw, ph, 4, rgb(34, 24, 30));
+        s.img(img, x + 4, top + (ph - (pw - 8)) / 2, pw - 8, pw - 8);
       } else s.img(img, x, top, pw, ph);
       s.rrect(x - 2, top - 2, pw + 4, ph + 4, 4, null, rgb(232, 176, 192), 2);
       caps.forEach((cap, j) => s.text((j === 0 ? nums[i] : "  ") + cap, cx, top + ph + 6 + j * 18, 14, COL.white, "center"));
@@ -908,7 +971,7 @@ class App {
   }
 
   draw_CALIB_CONFIRM() {
-    const s = this.scr, step = CALIB_STEPS[this.calibIdx];
+    const s = this.scr, step = this.calibStepList()[this.calibIdx];
     s.textC(`【${step.name}】 の確認 (${this.calibRound}/${this.calibPlanArr().length}回目)`, 60, FS.lg, COL.teal);
     s.textC(this.calibRound < this.calibPlanArr().length ? `この状態で記録して、${this.calibRound + 1}回目を測定しますか？` : "この状態で記録して、次の方向へ進みますか？", 120, FS.md, COL.white);
     s.textC(this.calibRound === 1 ? "※1回目の値が、この方向の基準値になります" : "※2・3回目は判定の学習にだけ使います（基準値は1回目のまま）", 150, 15, "#AAA");
@@ -1297,8 +1360,10 @@ class App {
   async finishTutorial() {
     this.tutorial = false;
     this.setScene("TRAINING"); this.trainMsg = "チュートリアルの動きを学習しています"; this.trainProgress = 0;
+    const only = this.calibMode === "redo" ? this.redoDirs : null;   // 追加(1.5.19): 再測定のあとは、選んだ方向だけ足す
+    this.calibMode = "full"; this.redoDirs = [];
     for (const k of Object.keys(this.tutorialData)) {
-      if (k in this.calibDataset) {
+      if (k in this.calibDataset && (!only || only.includes(k))) {
         let dyn = this.tutorialData[k];
         if (dyn.length > 200) dyn = shuffle(dyn, 200);
         this.calibDataset[k].push(...dyn);
@@ -1767,7 +1832,7 @@ Object.assign(App.prototype, {
 Object.defineProperties(App.prototype, {
   appVersion: { get: () => APP_VERSION }, nameRe: { get: () => NAME_RE }, songs: { get: () => SONGS },
   diffEnabled: { get: () => DIFF_ENABLED }, tutorialSong: { get: () => SONG_TUTORIAL },
-  defaultCalib: { get: () => DEFAULT_CALIB }, calibSteps: { get: () => CALIB_STEPS }, calibPlan: { get() { return this.calibPlanArr(); } }, courseNames: { get: () => COURSE_NAMES },
+  defaultCalib: { get: () => DEFAULT_CALIB }, calibSteps: { get() { return this.calibStepList(); } }, calibPlan: { get() { return this.calibPlanArr(); } }, courseNames: { get: () => COURSE_NAMES },
 });
 // 画面の見た目とプレイの流れを店内演出のものに置き換える（判定・得点・ノルマ・記録の処理は上のまま）
 Object.assign(App.prototype, ClubScenes, ClubPlay);

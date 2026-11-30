@@ -30,7 +30,11 @@ const BTN = {
   yes: R(W / 2 - 130, 250, 100, 50), no: R(W / 2 + 30, 250, 100, 50), ruleBack: R(W / 2 - 100, H - 70, 200, 50),
   pv: R(...C.CLUB_PREVIEW_RECT), setBack: R(W - 178, 426, 156, 40), setRank: R(124, 426, 330, 40), setCam: R(464, 426, 120, 40),
   raPanel: R(90, 46, 620, 388), raInput: R(250, 222, 300, 40), raJoin: R(180, 344, 200, 52), raNo: R(420, 344, 200, 52), raCancel: R(106, 398, 110, 30),
-  courseQuick: R(W / 2 - 275, 326, 265, 95), courseFull: R(W / 2 + 10, 326, 265, 95), calibQuit: R(650, 426, 130, 40),
+  courseQuick: R(W / 2 - 275, 300, 265, 84), courseFull: R(W / 2 + 10, 300, 265, 84), calibQuit: R(650, 426, 130, 40),
+  // 追加(1.5.19): 方向を選んで再測定（コースの下の横長ボタン）と、その選択画面
+  courseRedo: R(W / 2 - 275, 392, 550, 30),
+  redoStart: R(W / 2 - 130, 380, 260, 50), redoBack: R(650, 426, 130, 40),
+  tutYes: R(W / 2 + 40, 282, 110, 38), tutNo: R(W / 2 + 160, 282, 110, 38),
   homeExport: R(W / 2 - 190, 420, 180, 40), homeBack: R(W / 2 + 10, 420, 180, 40),
 };
 BTN.pvBgm = R(BTN.pv.x, BTN.pv.bottom + 8, BTN.pv.w, 30);
@@ -43,7 +47,7 @@ const SETTING_ITEMS = [
 const BGM_SCENES = {
   LOGIN: [C.BGM_LOGIN, 1], WELCOME: [C.BGM_MENU, 1], SONG_SELECT: [C.BGM_MENU, 1], DIFF_SELECT: [C.BGM_MENU, 1], SETTINGS: [C.BGM_MENU, 1], CAMERA_ADJUST: [C.BGM_CALIB, C.BGM_CALIB_RATE],
   HOME: [C.BGM_MENU, 1], RANKING_ASK: [C.BGM_MENU, 1], KINGS: [C.BGM_MENU, 1], CHART_VIEW: [C.BGM_MENU, 1],
-  CALIB_INTRO: [C.BGM_CALIB, C.BGM_CALIB_RATE], CALIBRATION: [C.BGM_CALIB, C.BGM_CALIB_RATE], CALIB_CONFIRM: [C.BGM_CALIB, C.BGM_CALIB_RATE],
+  CALIB_INTRO: [C.BGM_CALIB, C.BGM_CALIB_RATE], CALIB_SELECT: [C.BGM_CALIB, C.BGM_CALIB_RATE], CALIBRATION: [C.BGM_CALIB, C.BGM_CALIB_RATE], CALIB_CONFIRM: [C.BGM_CALIB, C.BGM_CALIB_RATE],
   CHECK_DETECTION: [C.BGM_CHECK, C.BGM_CALIB_RATE],
 };
 const BGM_STOP_SCENES = new Set(["TUTORIAL_INTRO", "OPENING", "LOADING"]);
@@ -277,21 +281,62 @@ export const ClubScenes = {
     const ins = ["・明るい場所で行ってください", "・肩までカメラに映る姿勢で行ってください", "・カメラに対して正面を向いてください",
       "・マスクや帽子、前髪など、顔を隠すものは外してください", "・照明や太陽の光がカメラに直接映り込むと、うまく判定できない場合があります"];
     const mw = Math.max(...ins.map((t) => F.m_sm.size(t)[0]));
-    ins.forEach((t, i) => S.blit(art.text(F.m_sm, t, [255, 255, 255]), [W / 2 - mw / 2, 140 + i * 28]));
-    art.text_c(S, F.m_md, "コースを選んでください", [255, 255, 255], W / 2, 292);
+    ins.forEach((t, i) => S.blit(art.text(F.m_sm, t, [255, 255, 255]), [W / 2 - mw / 2, 130 + i * 25]));   // 修正(1.5.19): 再測定のボタンを置くため、少し詰めた
+    art.text_c(S, F.m_md, "コースを選んでください", [255, 255, 255], W / 2, 264);
     // 修正(1.5.1): PC版と同じく、サクッとコースとじっくりコース
     for (const [r, mode, name, catchTxt, dur, col] of [
       [BTN.courseQuick, "quick", "サクッとコース", "すぐに遊びたい人におすすめ！", "所要時間 約1分", [78, 205, 196]],
       [BTN.courseFull, "full", "じっくりコース", "判定精度を上げたい人におすすめ！", "所要時間 約3分", [241, 196, 15]]]) {
       const hv = this.hov(r);
       draw.rect(S, hv ? col : [30, 8, 18], r, 0, 12); draw.rect(S, col, r, 2, 12);
-      art.text_c(S, F.m_md, name, hv ? [17, 17, 17] : col, r.centerx, r.y + 10);
-      art.text_c(S, F.m_sm, catchTxt, hv ? [17, 17, 17] : [226, 214, 220], r.centerx, r.y + 44);
-      art.text_c(S, F.m_sm, dur, hv ? [17, 17, 17] : [226, 214, 220], r.centerx, r.y + 68);
+      art.text_c(S, F.m_md, name, hv ? [17, 17, 17] : col, r.centerx, r.y + 8);
+      art.text_c(S, F.m_sm, catchTxt, hv ? [17, 17, 17] : [226, 214, 220], r.centerx, r.y + 38);
+      art.text_c(S, F.m_sm, dur, hv ? [17, 17, 17] : [226, 214, 220], r.centerx, r.y + 60);
       this.tap(r, () => this.startCalibration(mode));
     }
-    if (this.user && this.user.calib_course === "quick") art.text_c(S, F.m_xs, "※ 判定が不安定なら、じっくりコースで測り直してください", GOLD, W / 2, 430);
+    // 追加(1.5.19): 特定の方向のみ再測定する（測定データがそろっている人だけ）
+    if (this.canRedoCalib()) {
+      const r = BTN.courseRedo, col = [232, 176, 192], hv = this.hov(r);
+      draw.rect(S, hv ? col : [30, 8, 18], r, 0, 10); draw.rect(S, col, r, 2, 10);
+      art.text_c(S, F.m_sm, "特定の方向のみ再測定する", hv ? [17, 17, 17] : col, r.centerx, r.y + 5);
+      this.tap(r, () => { this.redoSel = this.redoSel || { dirs: [], tutorial: false }; this.setScene("CALIB_SELECT"); });
+    }
+    if (this.user && this.user.calib_course === "quick") art.text_c(S, F.m_xs, "※ 判定が不安定なら、じっくりコースで測り直してください", GOLD, W / 2 - 60, 440);
     if (this.model) this.cardBtn(BTN.calibQuit, "曲選択へ戻る", () => this.go("SONG_SELECT", "zoom_out"), null, "wood");
+  },
+  // 追加(1.5.19): 再測定する方向（複数）と、チュートリアルをするかを選ぶ
+  draw_CALIB_SELECT() {
+    const S = this.club.screen, art = this.club.art, F = this.club.F;
+    S.blit(art.bg("tablet"), [0, 0]);
+    const sel = this.redoSel || (this.redoSel = { dirs: [], tutorial: false });
+    art.text_c(S, F.m_lg, "再測定する方向を選んでください", PINK, W / 2, 30);
+    art.text_c(S, F.m_sm, "複数選べます。選ばなかった方向と舌なしの測定は、今のまま使います", [255, 255, 255], W / 2, 78);
+    const bw = 118, gap = 14, x0 = W / 2 - (5 * bw + 4 * gap) / 2, y0 = 112, bh = 118;
+    DIRS5.forEach((d, i) => {
+      const r = R(x0 + i * (bw + gap), y0, bw, bh), on = sel.dirs.includes(d), hv = this.hov(r);
+      draw.rect(S, on ? [92, 70, 20] : hv ? [60, 24, 38] : [30, 8, 18], r, 0, 12);
+      draw.rect(S, on ? GOLD : [150, 110, 130], r, on ? 4 : 2, 12);
+      const ic = art.small_icon(d, 58); if (ic) S.blit(ic, [r.centerx - 29, r.y + 12]);
+      art.text_c(S, F.m_md, DIR_JA[d], on ? GOLD : [255, 255, 255], r.centerx, r.y + 76);
+      if (on) { draw.circle(S, GOLD, [r.right - 16, r.y + 16], 11); art.text_c(S, F.g_xs, "✓", [30, 8, 18], r.right - 16, r.y + 8); }
+      this.tap(r, () => { sel.dirs = on ? sel.dirs.filter((x) => x !== d) : [...sel.dirs, d]; });
+    });
+    art.text_c(S, F.m_xs, "※ 左・右は、4回目に「反対の肩を下げたまま舌を出す」測定があります（右は左肩、左は右肩）", [226, 214, 220], W / 2, 242);
+    // チュートリアル
+    S.blit(art.text(F.m_sm, "チュートリアル（くるみ割り人形）", [255, 255, 255]), [W / 2 - 280, 290]);
+    for (const [r, v, label] of [[BTN.tutYes, true, "する"], [BTN.tutNo, false, "しない"]]) {
+      const on = sel.tutorial === v;
+      draw.rect(S, on ? [92, 70, 20] : [30, 8, 18], r, 0, 8); draw.rect(S, on ? GOLD : [150, 110, 130], r, on ? 3 : 2, 8);
+      art.text_c(S, F.m_sm, label, on ? GOLD : [226, 214, 220], r.centerx, r.y + 9);
+      this.tap(r, () => { sel.tutorial = v; });
+    }
+    // 所要時間の目安（1方向 約40秒、左・右は +約15秒、チュートリアル 約1分）
+    const sec = sel.dirs.reduce((a, d) => a + (d === "left" || d === "right" ? 55 : 40), 0) + (sel.tutorial ? 60 : 0);
+    art.text_c(S, F.m_xs, sel.dirs.length ? `所要時間 約${Math.max(1, Math.round(sec / 60))}分（測定のあと、判定テストをします）` : "方向を1つ以上選んでください", sel.dirs.length ? [226, 214, 220] : GOLD, W / 2, 340);
+    const ok = sel.dirs.length > 0;
+    this.appBtn(BTN.redoStart, "測定をはじめる", ok ? [241, 196, 15] : [90, 80, 86], ok ? [17, 17, 17] : [170, 160, 166],
+      () => { if (ok) this.startCalibration("redo", { dirs: sel.dirs, tutorial: sel.tutorial }); }, F.m_md);
+    this.cardBtn(BTN.redoBack, "戻る", () => this.setScene("CALIB_INTRO"), null, "wood");
   },
   draw_CALIBRATION() {
     this.club.screen.blit(this.club.art.bg("tablet"), [0, 0]);
@@ -311,7 +356,7 @@ export const ClubScenes = {
     const p = this.pendingCalib || {}, k = step.key, lines = [];
     lines.push([F.m_lg, n > 1 ? `【${step.name}】 の確認 (${this.calibRound}/${n}回目)` : `【${step.name}】 の確認`, PINK, 0]);
     lines.push([F.m_md, this.calibRound < n ? `この状態で記録して、${this.calibRound + 1}回目を測定しますか？` : "この状態で記録して、次の方向へ進みますか？", [255, 255, 255], 18]);
-    if (n > 1) lines.push([F.m_xs, this.calibRound === 1 ? "※1回目の値が、この方向の基準値になります" : "※2・3回目は判定の学習にだけ使います（基準値は1回目のまま）", [200, 186, 196], 8]);
+    if (n > 1) lines.push([F.m_xs, this.calibRound === 1 ? "※1回目の値が、この方向の基準値になります" : "※2回目からは判定の学習にだけ使います（基準値は1回目のまま）", [200, 186, 196], 8]);
     if (!k.startsWith("face")) lines.push([F.m_md, `取得値（${step.name}）: ${p[k] ?? 0}`, GOLD, 22]);
     if (k === "up") lines.push([F.g_xs, "※上方向は、この数値が0でも、唇の形などの他の情報で判定するのでご安心ください", [200, 200, 200], 10]);   // 修正(1.5.5): 閾値は出さず説明（PC版 1124_4 と同じ）
     const total = lines.reduce((a, [f, , , gap]) => a + f.size("あ")[1] + gap, 0);
@@ -1148,8 +1193,10 @@ export const ClubPlay = {
   async finishTutorial() {
     this.tutorial = false;
     this.trainBg = "play_rehearsal"; this.setScene("TRAINING"); this.trainMsg = "チュートリアルの動きを学習しています"; this.trainProgress = 0;
+    const only = this.calibMode === "redo" ? this.redoDirs : null;   // 追加(1.5.19): 再測定のあとは、選んだ方向だけ足す（ほかの方向のデータは増やさない）
+    this.calibMode = "full"; this.redoDirs = [];
     for (const k of Object.keys(this.tutorialData)) {
-      if (k in this.calibDataset) {
+      if (k in this.calibDataset && (!only || only.includes(k))) {
         let dyn = this.tutorialData[k];
         if (dyn.length > 200) dyn = dyn.slice().sort(() => Math.random() - 0.5).slice(0, 200);
         this.calibDataset[k].push(...dyn);
