@@ -34,6 +34,18 @@ export function makeFonts() {
   return F;
 }
 
+// 追加(1.5.21): 称号のチケットの色（金・銀・銅・茶）
+const TICKET_COL = {
+  gold: { fill: [233, 195, 90], edge: [138, 100, 16], ink: [74, 48, 0] },
+  silver: { fill: [207, 211, 218], edge: [107, 113, 124], ink: [44, 48, 56] },
+  bronze: { fill: [217, 154, 108], edge: [122, 66, 32], ink: [62, 30, 8] },
+  brown: { fill: [160, 126, 94], edge: [78, 52, 32], ink: [42, 26, 12] },
+};
+const TICKET_JA = { gold: "1位", silver: "2位", bronze: "3位", brown: "参加賞" };
+const DIFF_JA_T = { EASY: "かんたん", NORMAL: "ふつう", HARD: "むずかしい" };
+// 半券に入れる曲名（長い曲名は短くする）
+const SONG_SHORT = { "エリーゼのために": "エリーゼ", "トルコ行進曲": "トルコ行進曲", "運命": "運命", "アイネ・クライネ・ナハトムジーク": "アイネクライネ" };
+const songShort = (t) => SONG_SHORT[t] || (String(t || "").length > 8 ? String(t).slice(0, 7) + "…" : String(t || ""));
 export class ClubArt {
   constructor(ts, fonts) {
     this.ts = ts; this.W = W; this.H = H; this.F = fonts;
@@ -116,6 +128,64 @@ export class ClubArt {
     }
     return s;
   }
+  // 追加(1.5.21): 称号のチケット。t = {name, tier, season, start, end, kind}。size: "s"（ランキングの名前の横）/ "m"（受付）/ "l"（称号の画面）
+  //   左＝称号、点線の右（半券）＝順位とシーズン。両端に半円の切り込み。返り値は幅
+  ticket(surf, x, y, t, size = "s", fixedW = 0, maxNameW = 0) {
+    const T = TICKET_COL[t.tier] || TICKET_COL.brown, L = size === "l", M = size === "m";
+    const h = L ? 56 : M ? 30 : 18;
+    const fS = this._tfont(L ? 12 : 10);
+    const stubW = L ? 104 : M ? 30 : 9, padL = L ? 16 : M ? 10 : 6;
+    // 修正(1.5.23): 長い称号は、字を小さくしてから、それでも入らなければ「…」で切る
+    const nm = this._ticketName(t, size, fixedW ? fixedW - padL * 2 - stubW - 8 : maxNameW, T.ink);
+    const w = fixedW || padL * 2 + nm.w + stubW, r = L ? 7 : M ? 5 : 3, cy = y + h / 2;
+    const pts = [[x, y], [x + w, y]];
+    for (let a = -90; a <= 90; a += 30) pts.push([x + w - r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)]);
+    pts.push([x + w, y + h], [x, y + h]);
+    for (let a = 90; a >= -90; a -= 30) pts.push([x + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)]);
+    draw.polygon(surf, T.fill, pts); draw.polygon(surf, T.edge, pts, L ? 2 : 1);
+    const sx = x + w - stubW;
+    if (L || M) draw.rect(surf, T.edge, [x + r + 3, y + 4, sx - x - r - 7, h - 8], 1, 2);
+    for (let yy = y + 3; yy < y + h - 3; yy += 4) surf.fill(T.edge, [sx, yy, 1, 2]);
+    const mx = x + (sx - x) / 2;
+    surf.blit(nm, [Math.round(mx - nm.w / 2), Math.round(cy - nm.h / 2)]);
+    const md = (d) => { const p = String(d || "").split("-"); return p.length === 3 ? `${Number(p[1])}/${Number(p[2])}` : ""; };
+    // 修正(1.5.24): 半券は「順位／曲名／難易度／期間」。ランキング王は「順位／ランキング王／期間」
+    const span = t.start ? `${md(t.start)}〜${md(t.end)}` : `〜${md(t.end)}`;
+    const stub = L ? (t.kind === "king" ? [TICKET_JA[t.tier], "ランキング王", span] : [TICKET_JA[t.tier], songShort(t.song), DIFF_JA_T[t.difficulty] || t.difficulty || "", span]) : M ? [`S${t.season}`] : [];
+    const fSt = L && stub.length > 3 ? this._tfont(11) : fS, lh = fSt.sizePx + (L && stub.length > 3 ? 1 : 2);
+    stub.forEach((line, i) => {
+      const maxW = stubW - r * 2 - 6, f2 = fSt.size(line)[0] > maxW ? this._tfont(Math.max(9, fSt.sizePx - 2)) : fSt;   // 入らなければ字を小さく
+      const ts = this.text(f2, line, T.ink), cx = sx + stubW / 2 - r / 2, ty = cy - (stub.length * lh) / 2 + i * lh;
+      surf.blit(ts, [Math.round(cx - ts.w / 2), Math.round(ty)]);
+    });
+    return w;
+  }
+  ticketWidth(t, size = "s", maxNameW = 0) {
+    return this.ticketPad(size) + this._ticketName(t, size, maxNameW, [0, 0, 0]).w;
+  }
+  ticketPad(size) { return size === "l" ? 32 + 104 : size === "m" ? 20 + 30 : 12 + 9; }
+  // 称号の文字。maxW（0 ならサイズごとの上限）に入るまで字を小さくし、だめなら末尾を「…」にする
+  _ticketName(t, size, maxW, col) {
+    const L = size === "l", M = size === "m", name = String(t.name || "");
+    const fonts = L ? [this.F.m_md, this.F.m_sm, this.F.m_xs] : M ? [this.F.m_sm, this.F.m_xs] : [this._tfont(11), this._tfont(10)];
+    const lim = maxW || (L ? 400 : M ? 360 : 400);   // 修正(1.5.25): 小さいチケットは、行に残っている幅いっぱいまで使う
+    for (const f of (L ? fonts.slice(0, 2) : fonts)) if (f.size(name)[0] <= lim) return this.text(f, name, col);
+    if (L) {   // 称号の画面（大）では、2行に分ける（「・」の近くで切る）
+      const mid = name.length / 2; let cut = Math.round(mid), best = 99;
+      [...name].forEach((ch, i) => { if ((ch === "・" || ch === " ") && Math.abs(i + 1 - mid) < best && Math.abs(i + 1 - mid) <= name.length / 4) { best = Math.abs(i + 1 - mid); cut = i + 1; } });
+      const a = name.slice(0, cut).replace(/[・ ]$/, ""), b = name.slice(cut);
+      for (const f of [this.F.m_sm, this.F.m_xs]) {
+        if (Math.max(f.size(a)[0], f.size(b)[0]) > lim) continue;
+        const ta = this.text(f, a, col), tb = this.text(f, b, col), out = new Surface(Math.max(ta.w, tb.w), ta.h + tb.h, { alpha: true });
+        out.blit(ta, [Math.round((out.w - ta.w) / 2), 0]); out.blit(tb, [Math.round((out.w - tb.w) / 2), ta.h]);
+        return out;
+      }
+    }
+    const f = fonts[fonts.length - 1]; let n = name;
+    while (n.length > 1 && f.size(n + "…")[0] > lim) n = n.slice(0, -1);
+    return this.text(f, n + "…", col);
+  }
+  _tfont(px) { this._tf = this._tf || {}; return this._tf[px] || (this._tf[px] = new Font(px, { family: GOTHIC })); }
   small_icon(key, size) {
     const k = `${key}|${size}`;
     if (!this._small.has(k)) { const img = this.icons[key]; this._small.set(k, img && img.naturalWidth ? transform.smoothscale(img, [size, size]) : null); }

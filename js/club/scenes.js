@@ -11,6 +11,16 @@ import { ClubSound } from "./sound.js";
 
 const PINK = C.CLUB_COL_PINK, CREAM = C.CLUB_COL_CREAM, GOLD = C.CLUB_COL_GOLD;
 const DIRS5 = ["up", "down", "left", "right", "front"], DIR_JA = { up: "上", down: "下", left: "左", right: "右", front: "前" };
+// 追加(1.5.21): 週間ランキング（シーズン）の表示用
+const ymdNum = (d) => { const p = String(d || "").split("-").map(Number); return p.length === 3 ? Math.floor(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000) : 0; };
+const mdW = (d) => { const p = String(d || "").split("-").map(Number); if (p.length !== 3) return ""; return `${p[1]}/${p[2]}(${"日月火水木金土"[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()]})`; };
+function seasonLine(w) {
+  if (!w) return "今週のランキングは、まだ準備中です";
+  const span = `season${w.season}　${mdW(w.start)}〜${mdW(w.end)}`;
+  if (!w.started) return `${span}　${mdW(w.start)} 0:00 から始まります`;
+  const left = ymdNum(w.end) - ymdNum(w.today) + 1;
+  return `${span}　${left <= 1 ? "今日まで" : `残り${left}日`}`;
+}
 const R = (x, y, w, h) => new Rect(x, y, w, h);
 // 画面の部品の位置（PC版と同じ）
 const BTN = {
@@ -36,7 +46,13 @@ const BTN = {
   redoStart: R(W / 2 - 130, 380, 260, 50), redoBack: R(650, 426, 130, 40),
   tutYes: R(W / 2 + 40, 282, 110, 38), tutNo: R(W / 2 + 160, 282, 110, 38),
   homeExport: R(W / 2 - 190, 420, 180, 40), homeBack: R(W / 2 + 10, 420, 180, 40),
+  // 追加(1.5.20): 受付メニュー（ログインのあと。受付のタブレットにボタンを並べる）と、称号の付け替え
+  lobbyPlay: R(W / 2 - 150, 150, 300, 56), songLobby: R(642, C.CLUB_CARD_ROW_Y, 140, C.CLUB_CARD_H),
+  titlesBack: R(650, 426, 130, 40),
 };
+// 受付メニューのボタン（4列×2段）。タブレットの画面（178,50〜622,386）の中に収める
+const LOBBY_W = 101, LOBBY_GAP = 8, LOBBY_X0 = W / 2 - (4 * LOBBY_W + 3 * LOBBY_GAP) / 2;
+const lobbyRect = (i) => R(LOBBY_X0 + (i % 4) * (LOBBY_W + LOBBY_GAP), 230 + Math.floor(i / 4) * 50, LOBBY_W, 42);
 BTN.pvBgm = R(BTN.pv.x, BTN.pv.bottom + 8, BTN.pv.w, 30);
 const SETTING_ITEMS = [
   { key: "speed_mult", label: "ノーツ速度 (1〜10)", min: 1, max: 10 },
@@ -45,7 +61,7 @@ const SETTING_ITEMS = [
   { key: "se_vol", label: "SE音量 (0〜10)", min: 0, max: 10 },
 ];
 const BGM_SCENES = {
-  LOGIN: [C.BGM_LOGIN, 1], WELCOME: [C.BGM_MENU, 1], SONG_SELECT: [C.BGM_MENU, 1], DIFF_SELECT: [C.BGM_MENU, 1], SETTINGS: [C.BGM_MENU, 1], CAMERA_ADJUST: [C.BGM_CALIB, C.BGM_CALIB_RATE],
+  LOGIN: [C.BGM_LOGIN, 1], LOBBY: [C.BGM_LOGIN, 1], TITLES: [C.BGM_LOGIN, 1], WELCOME: [C.BGM_MENU, 1], SONG_SELECT: [C.BGM_MENU, 1], DIFF_SELECT: [C.BGM_MENU, 1], SETTINGS: [C.BGM_MENU, 1], CAMERA_ADJUST: [C.BGM_CALIB, C.BGM_CALIB_RATE],
   HOME: [C.BGM_MENU, 1], RANKING_ASK: [C.BGM_MENU, 1], KINGS: [C.BGM_MENU, 1], CHART_VIEW: [C.BGM_MENU, 1],
   CALIB_INTRO: [C.BGM_CALIB, C.BGM_CALIB_RATE], CALIB_SELECT: [C.BGM_CALIB, C.BGM_CALIB_RATE], CALIBRATION: [C.BGM_CALIB, C.BGM_CALIB_RATE], CALIB_CONFIRM: [C.BGM_CALIB, C.BGM_CALIB_RATE],
   CHECK_DETECTION: [C.BGM_CHECK, C.BGM_CALIB_RATE],
@@ -157,7 +173,7 @@ export const ClubScenes = {
     const snd = this.club.sound; if (!snd.ctx) return;
     let sc = this.scene === "TRANSITION" ? this.club.transition.target : this.scene;
     if (sc === "TITLE") return;                                   // タイトルの BGM は TitleScene が鳴らす
-    if (sc === "PAUSE_RULE" && this.ruleReturn === "SONG_SELECT") sc = "SONG_SELECT";
+    if (sc === "PAUSE_RULE" && (this.ruleReturn === "SONG_SELECT" || this.ruleReturn === "LOBBY")) sc = this.ruleReturn;
     if (sc === "PLACEMENT") sc = this.placementMode === "play" ? "SONG_SELECT" : "CALIB_INTRO";
     if (BGM_STOP_SCENES.has(sc)) { if (snd.musicName()) { snd.stopMusic(); this.club.ts.bgm_playing = false; } return; }
     const want = BGM_SCENES[sc]; if (!want) return;
@@ -247,11 +263,11 @@ export const ClubScenes = {
   draw_WELCOME(dt) {
     const cl = this.club, S = cl.screen, art = cl.art, F = cl.F, wl = cl.welcome;
     if (!wl.a) {
+      // 修正(1.5.20): 受付メニューの「プレイする」から、お席へ案内する（受付の画面 → 横にパン → メニュー表）
       wl.a = new Surface(W, H); wl.a.blit(art.bg("lobby"), [0, 0]);
-      const sr = art.login_screen_rect(), name = `${this.user.id} 様`;
-      art.text_c(wl.a, F.m_lg, "ようこそ", PINK, sr.centerx, sr.y + 96);
-      art.text_c(wl.a, F.m_xl.size(name)[0] <= sr.w - 30 ? F.m_xl : F.m_lg, name, CREAM, sr.centerx, sr.y + 150);
-      art.text_c(wl.a, F.m_sm, "― お席へご案内します ―", [232, 176, 192], sr.centerx, sr.y + 232);
+      const sr = art.login_screen_rect();
+      art.text_c(wl.a, F.m_lg, "お席へご案内します", PINK, sr.centerx, sr.y + 120);
+      art.text_c(wl.a, F.m_sm, "― ごゆっくりお楽しみください ―", [232, 176, 192], sr.centerx, sr.y + 180);
       wl.b = new Surface(W, H); wl.b.blit(art.bg("table"), [0, 0]); art.paint_closed_book(wl.b);
       wl.c = new Surface(W, H); this.renderScene("SONG_SELECT", wl.c);
     }
@@ -302,7 +318,7 @@ export const ClubScenes = {
       this.tap(r, () => { this.redoSel = this.redoSel || { dirs: [], tutorial: false }; this.setScene("CALIB_SELECT"); });
     }
     if (this.user && this.user.calib_course === "quick") art.text_c(S, F.m_xs, "※ 判定が不安定なら、じっくりコースで測り直してください", GOLD, W / 2 - 60, 440);
-    if (this.model) this.cardBtn(BTN.calibQuit, "曲選択へ戻る", () => this.go("SONG_SELECT", "zoom_out"), null, "wood");
+    if (this.model) this.cardBtn(BTN.calibQuit, "受付へ戻る", () => this.go("LOBBY", "zoom_out"), null, "wood");
   },
   // 追加(1.5.19): 再測定する方向（複数）と、チュートリアルをするかを選ぶ
   draw_CALIB_SELECT() {
@@ -347,7 +363,7 @@ export const ClubScenes = {
     this.cancelRecording();
     this.userCalib = JSON.parse(JSON.stringify(this.user.calib || this.defaultCalib));
     this.engine.userCalib = this.userCalib;
-    if (this.model) this.go("SONG_SELECT", "zoom_out"); else this.setScene("CALIB_INTRO");
+    if (this.model) this.go("LOBBY", "zoom_out"); else this.setScene("CALIB_INTRO");
   },
   draw_CALIB_CONFIRM() {
     const S = this.club.screen, art = this.club.art, F = this.club.F, step = this.calibSteps[this.calibIdx], n = this.calibPlan.length;
@@ -515,9 +531,9 @@ export const ClubScenes = {
       ]) s.blit(art.text(F.m_sm, t, c), [112, yy + dy]);
       return s;
     }), [0, 0]);
-    this.cardBtn(BTN.ruleBack, this.firstGuideRule ? "曲選択へ進む" : "戻る", () => {
+    this.cardBtn(BTN.ruleBack, this.firstGuideRule ? "受付へ進む" : "戻る", () => {
       this.firstGuideRule = false;
-      this.go(this.ruleReturn, this.ruleReturn === "SONG_SELECT" ? "pan_right" : "fade");
+      this.go(this.ruleReturn, this.ruleReturn === "SONG_SELECT" || this.ruleReturn === "LOBBY" ? "pan_right" : "fade");
     }, F.m_md, "chalk");
   },
 
@@ -584,10 +600,10 @@ export const ClubScenes = {
       }
     }
     if (ts === "IDLE" || ts === "FINISH") {
-      this.cardBtn(BTN.next, this.firstGuide ? "ご案内へ進む" : "曲選択画面へ", () => {
+      this.cardBtn(BTN.next, this.firstGuide ? "ご案内へ進む" : "受付へ戻る", () => {
         this.testState = "IDLE";
-        if (this.firstGuide) { this.firstGuide = false; this.firstFlow = false; this.firstGuideRule = true; this.ruleReturn = "SONG_SELECT"; this.go("PAUSE_RULE", "zoom_out"); }
-        else this.go("SONG_SELECT", "zoom_out");
+        if (this.firstGuide) { this.firstGuide = false; this.firstFlow = false; this.firstGuideRule = true; this.ruleReturn = "LOBBY"; this.go("PAUSE_RULE", "zoom_out"); }
+        else this.go("LOBBY", "zoom_out");
       });
     }
   },
@@ -597,7 +613,7 @@ export const ClubScenes = {
   // =====================================================
   draw_SONG_SELECT() {
     const cl = this.club, S = cl.screen, art = cl.art, F = cl.F, songs = this.songs;
-    if (!this._off) { this.sync.refresh(); if (this.sync.needsChoice()) { this.goRankAsk("first"); return; } }
+    if (!this._off) this.sync.refresh();
     const per = C.CLUB_MENU_PER_PAGE * 2, nSpreads = Math.max(1, Math.ceil(songs.length / per));
     const spread = Math.max(0, Math.min(this.menuSpread, nSpreads - 1)), start = spread * per, page = songs.slice(start, start + per);
     const highs = page.map((s) => Math.max(...["EASY", "NORMAL", "HARD"].map((d) => this.getRecord(s.title, d).high)));
@@ -628,13 +644,8 @@ export const ClubScenes = {
         this.tap(rect, () => { this.menuSpread = spread + d; this.go("SONG_SELECT", d > 0 ? "page_fwd" : "page_back", null, C.CLUB_BOOK_RECT); });
       }
     }
-    this.cardBtn(BTN.settings, "設定", () => { this.settingsBackup = { ...this.config }; this.go("SETTINGS", "pan_up"); });
-    this.cardBtn(BTN.rule, "ご案内", () => { this.ruleReturn = "SONG_SELECT"; this.go("PAUSE_RULE", "pan_left"); });
-    this.cardBtn(BTN.calib, "測定をやり直す", () => { this.placementMode = "recalib"; this.go("PLACEMENT", "zoom_in"); });
-    this.cardBtn(BTN.check, "判定チェック", () => { this.testState = "IDLE"; this.go("CHECK_DETECTION", "zoom_in"); });
-    this.cardBtn(BTN.songBack, "戻る", () => this.go("LOGIN", "pan_right", () => this.goLogin()));
-    this.cardBtn(BTN.records, "記録", () => this.go("HOME", "fade"));
-    this.cardBtn(BTN.kings, "ランキング王", () => { this.sync.refresh(true); this.go("KINGS", "fade"); });   // 追加(1.5.14)
+    // 修正(1.5.20): 下のボタン集は受付メニューへ移した。曲選択には「受付へ戻る」だけを置く
+    this.cardBtn(BTN.songLobby, "受付へ戻る", () => this.go("LOBBY", "pan_right"), null, "wood");
     const st = this.sync.statusText();
     if (st) S.blit(art.text(F.m_xs, st, [232, 176, 192]), [20, 36]);
   },
@@ -777,41 +788,62 @@ export const ClubScenes = {
       return s;
     }), PR.topleft);
   },
+  // 修正(1.5.21): ランキングは見開き全体に広げ、「歴代／今週」を切り替える。名前の横に称号のチケット
+  rankTabNow() { const w = this.sync.weekly(); return this.rankTab || (w && w.started ? "week" : "all"); },
+  drawRankTabs(S, x, y) {
+    const F = this.club.F, tab = this.rankTabNow();
+    [["all", "歴代"], ["week", "今週"]].forEach(([k, label], i) => {
+      const r = R(x + i * 70, y, 64, 26), on = tab === k;
+      draw.rect(S, on ? [92, 70, 20] : [250, 241, 228], r, 0, 6); draw.rect(S, on ? [92, 70, 20] : [170, 130, 120], r, 1, 6);
+      this.club.art.text_c(S, F.m_sm, label, on ? GOLD : C.CLUB_COL_INK_SUB, r.centerx, r.y + 4);
+      this.tap(r, () => { this.rankTab = k; this.sync.refresh(true); });
+    });
+  },
   drawRankingPage(S, song) {
-    const art = this.club.art, F = this.club.F, PR = bookPages()[1], sy = this.sync, diffs = ["EASY", "NORMAL", "HARD"];
-    const tops = diffs.map((d) => [d, sy.top3(song.title, d)]), mp = sy.myProfile() || {}, myName = mp.ranking ? mp.name : null, uid = this.user && this.user.id;
-    const key = JSON.stringify([song.title, tops, sy.rankingTime(), sy.online, sy.enabled, uid, myName]);
-    S.blit(art.cached("ranking_page", key, () => {
-      const s = new Surface(PR.w, PR.h, { alpha: true });
-      s.blit(art.paper(PR.w, PR.h, 23), [0, 0]); draw.rect(s, [214, 176, 172], new Rect(0, 0, PR.w, PR.h).inflate(-14, -14), 1);
-      s.blit(art.text(F.m_md, "みんなのランキング", C.CLUB_COL_INK), [22, 18]);
-      // 修正(1.5.6): 時刻は3位と重ならないよう、見出しの右上へ（オフラインはその下）
+    const art = this.club.art, F = this.club.F, sy = this.sync, diffs = ["EASY", "NORMAL", "HARD"], tab = this.rankTabNow(), wk = sy.weekly();
+    const B = new Rect(...C.CLUB_BOOK_RECT).inflate(-12, -12);
+    const tops = diffs.map((d) => [d, tab === "week" ? sy.weeklyTop3(song.title, d) : sy.top3(song.title, d)]);
+    const mp = sy.myProfile() || {}, myName = mp.ranking ? mp.name : null, uid = this.user && this.user.id;
+    const key = JSON.stringify([song.title, tab, tops, wk && [wk.season, wk.started, wk.today], sy.rankingTime(), sy.online, sy.enabled, uid, myName]);
+    S.blit(art.cached("ranking_spread", key, () => {
+      const s = new Surface(B.w, B.h, { alpha: true });
+      s.blit(art.paper(B.w, B.h, 23), [0, 0]); draw.rect(s, [214, 176, 172], new Rect(0, 0, B.w, B.h).inflate(-10, -10), 1);
+      const hd = art.text(F.m_md, "みんなのランキング", C.CLUB_COL_INK); s.blit(hd, [20, 12]);
+      const stt = art.text(F.m_sm, song.title, C.CLUB_COL_INK_SUB); if (hd.w + stt.w + 60 < B.w - 170) s.blit(stt, [20 + hd.w + 14, 18]);
+      s.blit(art.text(F.m_xs, tab === "week" ? seasonLine(wk) : "season1 から今までの自己ベスト", tab === "week" ? C.CLUB_COL_STAMP : C.CLUB_COL_INK_SUB), [20, 44]);
       const t = sy.rankingTime();
-      if (t) { const tsf = art.text(F.g_xs, t.slice(5, 16).replace("-", "/"), C.CLUB_COL_INK_SUB); s.blit(tsf, [PR.w - 22 - tsf.w, 16]); }
-      if (t && sy.online === false) { const of = art.text(F.g_xs, "オフライン", C.CLUB_COL_STAMP); s.blit(of, [PR.w - 22 - of.w, 36]); }
-      s.fill([196, 150, 150], [22, 58, PR.w - 40, 1]); s.fill([226, 196, 192], [22, 61, PR.w - 40, 1]);
-      const rects = menuDiffRects();
+      if (t) { const tsf = art.text(F.g_xs, t.slice(5, 16).replace("-", "/") + (sy.online === false ? " オフライン" : ""), C.CLUB_COL_INK_SUB); s.blit(tsf, [B.w - 20 - tsf.w, 46]); }
+      s.fill([196, 150, 150], [16, 64, B.w - 32, 1]); s.fill([226, 196, 192], [16, 67, B.w - 32, 1]);
+      const bh = Math.floor((B.h - 76) / 3), RX = 112, SX = B.w - 20;
       tops.forEach(([d, top], i) => {
-        const r = rects[i], x = r.x - PR.x, y = r.y - PR.y, w = r.w;
-        s.blit(art.text(F.m_sm, d, C.CLUB_DIFF_INK[d] || C.CLUB_COL_INK), [x + 12, y + 6]);   // 修正(1.5.6): 名前の欄を広げるため、難易度名は小さめ
-        const LX = 92;
-        const msg = !sy.enabled ? "通信の設定がありません" : top === null ? (sy.online === false ? "読み込めませんでした" : "読み込み中…") : !top.length ? "まだ記録がありません" : null;
-        if (msg) s.blit(art.text(F.m_sm, msg, C.CLUB_COL_INK_SUB), [x + LX, y + 26]);
+        const y = 72 + i * bh;
+        s.blit(art.text(F.m_sm, d, C.CLUB_DIFF_INK[d] || C.CLUB_COL_INK), [22, y + 4]);
+        const msg = !sy.enabled ? "通信の設定がありません" : (tab === "week" && !wk) ? "今週のランキングは、まだ準備中です"
+          : top === null ? (sy.online === false ? "読み込めませんでした" : "読み込み中…") : !top.length ? (tab === "week" ? "今週はまだ記録がありません" : "まだ記録がありません") : null;
+        if (msg) s.blit(art.text(F.m_sm, msg, C.CLUB_COL_INK_SUB), [RX, y + 24]);
         else for (let j = 0; j < 3; j++) {
-          const yy = y + 4 + j * 22, e = top[j];
-          if (e) {   // 修正(1.5.6): 名前と得点が重ならないよう、収まらなければ小さい字 → それでも無理なら名前を「…」で切る
-            const sc = Number(e.score).toLocaleString("en-US"), avail = w - LX - 12, col = (e.name === uid || e.name === myName) ? C.CLUB_COL_STAMP : C.CLUB_COL_INK;
-            const fits = (f, nm) => f.size(`${e.rank}位 ${nm}`)[0] + f.size(sc)[0] + 14 <= avail;
-            let f = fits(F.m_sm, e.name) ? F.m_sm : F.m_xs, nm = String(e.name);
-            while (nm.length > 1 && !fits(f, nm === String(e.name) ? nm : nm + "…")) nm = nm.slice(0, -1);
-            art.leader_line(s, f, `${e.rank}位 ${nm === String(e.name) ? nm : nm + "…"}`, sc, x + LX, yy + (f === F.m_sm ? 0 : 1), avail, col);
-          }
-          else s.blit(art.text(F.m_sm, `${j + 1}位 —`, C.CLUB_COL_INK_OFF), [x + LX, yy]);
+          const yy = y + 2 + j * 22, e = top[j];
+          if (!e) { s.blit(art.text(F.m_sm, `${j + 1}位 —`, C.CLUB_COL_INK_OFF), [RX, yy]); continue; }
+          const col = (e.name === uid || e.name === myName) ? C.CLUB_COL_STAMP : C.CLUB_COL_INK;
+          const rk = art.text(F.m_sm, `${e.rank}位`, col); s.blit(rk, [RX, yy]);
+          const sc = art.text(F.m_sm, Number(e.score).toLocaleString("en-US"), col); s.blit(sc, [SX - sc.w, yy]);
+          // 修正(1.5.25): 名前は全部出し、称号は残りの幅いっぱいまで使う（それでも入らないときだけ「…」）
+          const nx = RX + 40, room = SX - sc.w - 24 - nx;
+          let nm = String(e.name), nt = art.text(F.m_sm, nm, col);
+          const tLim = e.title ? Math.max(60, room - nt.w - 10 - art.ticketPad("s")) : 0;
+          const tw = e.title ? art.ticketWidth(e.title, "s", tLim) : 0;
+          while (nt.w > room - (tw ? tw + 10 : 0) && nm.length > 1) { nm = nm.slice(0, -1); nt = art.text(F.m_sm, nm + "…", col); }
+          s.blit(nt, [nx, yy]);
+          let ex = nx + nt.w + 8;
+          if (e.title) ex += art.ticket(s, ex + 2, yy, e.title, "s", 0, tLim) + 10;
+          const dot = mix(col, C.CLUB_COL_PAPER, 0.45);
+          for (let dx = ex; dx < SX - sc.w - 8; dx += 7) s.fill(dot, [dx, yy + 10, 2, 2]);
         }
-        if (i < 2) s.fill([226, 196, 192], [x + 10, r.bottom - PR.y + 2, w - 20, 1]);
+        if (i < 2) s.fill([226, 196, 192], [16, y + bh - 3, B.w - 32, 1]);
       });
       return s;
-    }), PR.topleft);
+    }), B.topleft);
+    this.drawRankTabs(S, B.right - 156, B.y + 10);
   },
 
   // =====================================================
@@ -820,7 +852,7 @@ export const ClubScenes = {
   goRankAsk(from) {
     const p = this.sync.myProfile();
     this.rankAskFrom = from; this.rankMsg = ""; this.rankMsgCol = "#B4B4B4";
-    const bgS = new Surface(W, H); this.renderScene(from === "settings" ? "SETTINGS" : "SONG_SELECT", bgS); this._rankBg = bgS;
+    const bgS = new Surface(W, H); this.renderScene(from === "settings" ? "SETTINGS" : "LOBBY", bgS); this._rankBg = bgS;
     this.setScene("RANKING_ASK");
     this.showNameForm(true, p ? p.name : "");
   },
@@ -832,7 +864,7 @@ export const ClubScenes = {
     }
     this.sync.setProfile(on, name);
     this.showNameForm(false); this._rankBg = null;
-    this.setScene(this.rankAskFrom === "settings" ? "SETTINGS" : "SONG_SELECT");
+    this.setScene(this.rankAskFrom === "settings" ? "SETTINGS" : "LOBBY");
   },
   draw_RANKING_ASK() {
     const S = this.club.screen, art = this.club.art, F = this.club.F, P = BTN.raPanel;
@@ -892,7 +924,7 @@ export const ClubScenes = {
     this.drawSettingsPreview(S);
     this.cardBtn(BTN.setBack, "保存して戻る", async () => {
       if (this.preview.paused) { this.preview.paused = false; this.club.sound.pauseMusic(false); }
-      await this.saveUser(); this.go("SONG_SELECT", "pan_down");
+      await this.saveUser(); this.go("LOBBY", "pan_down");
     }, null, "wood");
     this.cardBtn(BTN.setCam, "カメラ調整", () => this.go("CAMERA_ADJUST", "zoom_in"), F.m_xs);
     if (this.sync.enabled) {
@@ -1026,23 +1058,24 @@ export const ClubScenes = {
     if (st) S.blit(art.text(F.m_xs, st, [232, 176, 192]), [20, 8]);
     this.scr.hotspot(80, 26, 200, 40, () => this.titleTap("HOME"));
     this.cardBtn(BTN.homeExport, "記録の書き出し（CSV）", () => this.exportCSV(), F.m_xs);   // 修正(1.5.1): 設定から移動
-    this.cardBtn(BTN.homeBack, "曲選択へ戻る", () => this.go("SONG_SELECT", "fade"));
+    this.cardBtn(BTN.homeBack, "受付へ戻る", () => this.go("LOBBY", "fade"));
   },
   // 追加(1.5.14): ランキング王 — 遊べる曲・難易度のランキング（各トップ3）で、今1位になっている数が多い順（PC版 TMC1.0.2 と同じ）
-  kingsTable() {
+  kingsTable(tab = "all") {
     const DJ = { EASY: "やさしい", NORMAL: "ふつう", HARD: "むずかしい" };
-    let boards = 0, missing = 0; const count = new Map(), where = new Map();
+    let boards = 0, missing = 0; const count = new Map(), where = new Map(), titleOf = new Map();
     for (const song of this.songs) {
       if (!song.enabled) continue;
       for (const d of ["EASY", "NORMAL", "HARD"]) {
         if (!this.diffEnabled[d]) continue;
         boards++;
-        const top = this.sync.top3(song.title, d);
+        const top = tab === "week" ? this.sync.weeklyTop3(song.title, d) : this.sync.top3(song.title, d);
         if (top == null) { missing++; continue; }
         for (const e of top) {
           if (Number(e.rank) !== 1 || !e.name) continue;
           const nm = String(e.name);
           count.set(nm, (count.get(nm) || 0) + 1);
+          if (e.title && !titleOf.has(nm)) titleOf.set(nm, e.title);
           if (!where.has(nm)) where.set(nm, []);
           where.get(nm).push(`${song.title} ${DJ[d]}`);
         }
@@ -1050,7 +1083,7 @@ export const ClubScenes = {
     }
     const sorted = [...count.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
     const rows = []; let prev = null, prevRank = 0;
-    sorted.forEach(([name, n], i) => { const rank = n === prev ? prevRank : i + 1; rows.push([rank, name, n, where.get(name)]); prev = n; prevRank = rank; });
+    sorted.forEach(([name, n], i) => { const rank = n === prev ? prevRank : i + 1; rows.push([rank, name, n, where.get(name), titleOf.get(name) || null]); prev = n; prevRank = rank; });
     return { rows, boards, missing };
   },
   drawCrown(s, x, y, col) {
@@ -1062,9 +1095,10 @@ export const ClubScenes = {
     const S = this.club.screen, art = this.club.art, F = this.club.F, ink = C.CLUB_COL_INK, sub = C.CLUB_COL_INK_SUB, sy = this.sync;
     if (!this._off) sy.refresh();
     const P = R(80, 26, 640, 380);
-    const { rows, boards, missing } = this.kingsTable();
+    const tab = this.rankTabNow(), wk = sy.weekly();   // 追加(1.5.21): 歴代／今週
+    const { rows, boards, missing } = this.kingsTable(tab);
     const mp = sy.myProfile() || {}, myName = mp.ranking ? mp.name : null, uid = this.user && this.user.id;
-    const key = JSON.stringify([rows, boards, missing, sy.rankingTime(), sy.online, sy.enabled, uid, myName]);
+    const key = JSON.stringify([tab, rows, boards, missing, wk && [wk.season, wk.started, wk.today], sy.rankingTime(), sy.online, sy.enabled, uid, myName]);
     S.blit(art.cached("kings", key, () => {
       const s = new Surface(W, H);
       s.blit(art.bg("table"), [0, 0]);
@@ -1072,8 +1106,9 @@ export const ClubScenes = {
       this.drawCrown(s, P.x + 22, P.y + 20, [206, 150, 20]);
       s.blit(art.text(F.m_lg, "ランキング王", ink), [P.x + 52, P.y + 12]);
       const t = sy.rankingTime();
-      if (t) { const ts = art.text(F.g_xs, t.slice(5, 16).replace("-", "/") + (sy.online === false ? " オフライン" : ""), sub); s.blit(ts, [P.right - 22 - ts.w, P.y + 22]); }
-      s.blit(art.text(F.m_xs, `遊べる曲・難易度のランキング（${boards}個）で、1位になっている数`, sub), [P.x + 24, P.y + 56]);
+      if (t) { const ts = art.text(F.g_xs, t.slice(5, 16).replace("-", "/") + (sy.online === false ? " オフライン" : ""), sub); s.blit(ts, [P.right - 22 - ts.w, P.y + 56]); }
+      s.blit(art.text(F.m_xs, tab === "week" ? `${seasonLine(wk)}　今週1位になっている数` : `遊べる曲・難易度のランキング（${boards}個）で、1位になっている数`, tab === "week" ? C.CLUB_COL_STAMP : sub), [P.x + 24, P.y + 56]);
+      if (tab === "week") art.text_c(s, F.m_xs, "シーズンが終わると、ランキング王の1〜3位に称号がもらえます", sub, W / 2, P.bottom - 24);
       art._rule(s, P.x + 18, P.y + 78, P.w - 36);
       let mtxt;
       if (myName) {
@@ -1085,25 +1120,99 @@ export const ClubScenes = {
       let msg = null;
       if (!sy.enabled) msg = "通信の設定がありません";
       else if (boards && missing === boards) msg = sy.online === false ? "読み込めませんでした" : "読み込み中…";
-      else if (!rows.length) msg = "まだ1位の記録がありません";
+      else if (tab === "week" && !wk) msg = "今週のランキングは、まだ準備中です";
+      else if (!rows.length) msg = tab === "week" ? "今週はまだ1位の記録がありません" : "まだ1位の記録がありません";
       if (msg) { art.text_c(s, F.m_md, msg, sub, W / 2, y0 + 60); return s; }
-      rows.slice(0, 9).forEach(([rank, name, n], j) => {
+      rows.slice(0, 8).forEach(([rank, name, n, , title], j) => {
         const y = y0 + j * 28, col = (name === uid || name === myName) ? C.CLUB_COL_STAMP : ink;
         if (rank <= 3) this.drawCrown(s, P.x + 97, y + 3, [[206, 150, 20], [160, 160, 176], [176, 110, 60]][rank - 1]);
         s.blit(art.text(F.m_sm, `${rank}位`, col), [P.x + 127, y + 2]);
         // 名前が長いときは「…」で切る（×の数と重ならないように）。修正(1.5.15): 曲名・難易度は出さず、表を紙の真ん中に寄せた
         let nm = name, nt = art.text(F.m_sm, nm, col);
-        while (nt.w > 300 && nm.length > 1) { nm = nm.slice(0, -1); nt = art.text(F.m_sm, nm + "…", col); }
+        const tLim = title ? Math.max(60, 330 - nt.w - 10 - art.ticketPad("s")) : 0, tw = title ? art.ticketWidth(title, "s", tLim) + 12 : 0;
+        while (nt.w > 330 - tw && nm.length > 1) { nm = nm.slice(0, -1); nt = art.text(F.m_sm, nm + "…", col); }
         s.blit(nt, [P.x + 173, y + 2]);
+        if (title) art.ticket(s, P.x + 173 + nt.w + 10, y + 3, title, "s", 0, tLim);   // 追加(1.5.21): 名前の横に称号
         const ct = art.text(F.m_md, `×${n}`, col); s.blit(ct, [P.x + 543 - ct.w, y - 2]);
-        if (j < Math.min(rows.length, 9) - 1) s.fill([232, 208, 204], [P.x + 97, y + 25, 446, 1]);
+        if (j < Math.min(rows.length, 8) - 1) s.fill([232, 208, 204], [P.x + 97, y + 25, 446, 1]);
       });
-      if (rows.length > 9) art.text_c(s, F.m_xs, `ほか ${rows.length - 9}人`, sub, W / 2, y0 + 9 * 28);
+      if (rows.length > 8) art.text_c(s, F.m_xs, `ほか ${rows.length - 8}人`, sub, W / 2, y0 + 8 * 28);
       return s;
     }), [0, 0]);
     const st = sy.statusText();
     if (st) S.blit(art.text(F.m_xs, st, [232, 176, 192]), [20, 8]);
-    this.cardBtn(BTN.kingsBack, "曲選択へ戻る", () => this.go("SONG_SELECT", "fade"));
+    this.drawRankTabs(S, P.right - 160, P.y + 16);
+    this.cardBtn(BTN.kingsBack, "受付へ戻る", () => this.go("LOBBY", "fade"));
+  },
+
+  // =====================================================
+  // 追加(1.5.20): 受付メニュー（ログインのあと）。受付のタブレットに、今まで曲選択の下にあったボタン集を並べる
+  // =====================================================
+  // 修正(1.5.21): 称号はサーバーで決める（終わったシーズンの順位）。付ける称号もサーバーに送る
+  myTitles() { return this.sync.myTitles ? this.sync.myTitles() : []; },
+  equippedTitle() { const id = this.sync.equippedTitleId ? this.sync.equippedTitleId() : ""; return id ? this.myTitles().find((t) => t.id === id) || null : null; },
+  draw_LOBBY() {
+    const S = this.club.screen, art = this.club.art, F = this.club.F, sr = art.login_screen_rect();
+    if (!this._off) { this.sync.refresh(); if (this.sync.needsChoice()) { this.goRankAsk("first"); return; } }
+    S.blit(art.bg("lobby"), [0, 0]);
+    const id = this.user ? this.user.id : "", name = `ようこそ ${id} 様`;
+    art.text_c(S, F.m_lg.size(name)[0] <= sr.w - 20 ? F.m_lg : F.m_md, name, PINK, W / 2, sr.y + 6);
+    const tt = this.equippedTitle();
+    if (tt) { const tw = art.ticketWidth(tt, "m"); art.ticket(S, Math.round(W / 2 - tw / 2), sr.y + 54, tt, "m"); }
+    else art.text_c(S, F.m_sm, "称号：なし", [180, 170, 178], W / 2, sr.y + 60);
+    this.appBtn(BTN.lobbyPlay, "プレイする", C.CLUB_COL_PINK_DEEP, [40, 8, 20], () => { this.rankView = false; this.menuSpread = 0; this.startWelcome(); }, F.m_lg);
+    const items = [
+      ["設定", () => { this.settingsBackup = { ...this.config }; this.go("SETTINGS", "pan_up"); }],
+      ["ご案内", () => { this.ruleReturn = "LOBBY"; this.go("PAUSE_RULE", "pan_left"); }],
+      ["記録", () => this.go("HOME", "fade")],
+      ["ランキング王", () => { this.sync.refresh(true); this.go("KINGS", "fade"); }],
+      ["測定をやり直す", () => { this.placementMode = "recalib"; this.go("PLACEMENT", "zoom_in"); }],
+      ["判定チェック", () => { this.testState = "IDLE"; this.go("CHECK_DETECTION", "zoom_in"); }],
+      ["称号", () => { this.sync.refresh(true); this.go("TITLES", "fade"); }],
+      ["ログアウト", () => this.go("LOGIN", "pan_right", () => this.goLogin())],
+    ];
+    items.forEach(([label, fn], i) => this.cardBtn(lobbyRect(i), label, fn, F.m_sm, i === 7 ? "wood" : "paper"));
+    const st = this.sync.statusText();
+    if (st) art.text_c(S, F.m_xs, st, [232, 176, 192], W / 2, sr.bottom - 18);
+  },
+
+  // =====================================================
+  // 追加(1.5.20): 称号の付け替え。週間ランキングで1位になるともらえる称号から、ランキングで名前の横に出すものを1つ選ぶ
+  // =====================================================
+  draw_TITLES() {
+    const S = this.club.screen, art = this.club.art, F = this.club.F, sy = this.sync;
+    if (!this._off) sy.refresh();
+    S.blit(art.bg("tablet"), [0, 0]);
+    art.text_c(S, F.m_lg, "称号の付け替え", PINK, W / 2, 22);
+    art.text_c(S, F.m_xs, "シーズン終了時、曲・難易度ごととランキング王で 1位＝金・2位＝銀・3位＝銅・遊んだ人＝茶", [226, 214, 220], W / 2, 64);
+    const list = this.myTitles(), cur = sy.equippedTitleId ? sy.equippedTitleId() : "";
+    // 称号を付けない
+    const nr = R(W / 2 - 340, 92, 170, 34), non = !cur;
+    draw.rect(S, non ? [92, 70, 20] : [30, 8, 18], nr, 0, 8); draw.rect(S, non ? GOLD : [150, 110, 130], nr, non ? 3 : 2, 8);
+    art.text_c(S, F.m_sm, "称号を付けない", non ? GOLD : [226, 214, 220], nr.centerx, nr.y + 8);
+    this.tap(nr, () => { if (cur) { sy.setTitle(""); this.popup("称号を外しました", 1800, "#F1C40F"); } });
+    S.blit(art.text(F.m_sm, `持っている称号：${list.length}枚`, [255, 255, 255]), [W / 2 - 150, 100]);
+    let msg = null;
+    if (!sy.enabled) msg = "通信の設定がありません";
+    else if (!sy.titles) msg = sy.online === false ? "読み込めませんでした" : "読み込み中…";
+    else if (!list.length) msg = "まだ称号はありません。週間ランキングで遊ぶと、シーズンの終わりに称号がもらえます";
+    if (msg) art.text_c(S, F.m_sm, msg, GOLD, W / 2, 200);
+    const per = 6, pages = Math.max(1, Math.ceil(list.length / per)), page = Math.min(this.titlePage || 0, pages - 1);
+    list.slice(page * per, page * per + per).forEach((t, i) => {
+      const x = W / 2 - 340 + (i % 2) * 350, y = 142 + Math.floor(i / 2) * 72, on = t.id === cur, r = R(x - 4, y - 4, 338, 64);
+      if (on) { draw.rect(S, GOLD, r, 3, 8); }
+      else if (this.hov(r)) draw.rect(S, [232, 176, 192], r, 2, 8);
+      art.ticket(S, x, y, t, "l", 330);
+      if (on) { const b = R(r.right - 58, r.y - 10, 58, 20); draw.rect(S, [204, 36, 52], b, 0, 5); art.text_c(S, F.g_xs, "使用中", [255, 255, 255], b.centerx, b.y + 2); }
+      this.tap(r, () => { if (t.id !== cur) { sy.setTitle(t.id); this.popup(`称号「${t.name}」を付けました`, 1800, "#F1C40F"); } });
+    });
+    if (pages > 1) {
+      art.text_c(S, F.m_sm, `${page + 1} / ${pages}`, CREAM, W / 2, 372);
+      if (page > 0) this.cardBtn(R(W / 2 - 150, 366, 80, 32), "前へ", () => { this.titlePage = page - 1; });
+      if (page < pages - 1) this.cardBtn(R(W / 2 + 70, 366, 80, 32), "次へ", () => { this.titlePage = page + 1; });
+    }
+    const st = sy.statusText(); if (st) S.blit(art.text(F.m_xs, st, [232, 176, 192]), [W - 200, 410]);
+    this.cardBtn(BTN.titlesBack, "受付へ戻る", () => { this.titlePage = 0; this.go("LOBBY", "fade"); }, null, "wood");
   },
 };
 

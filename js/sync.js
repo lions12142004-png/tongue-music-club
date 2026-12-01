@@ -29,7 +29,8 @@ export class Sync {
     this.online = null; this.lastError = "";
     this.flushing = false; this.lastFlush = 0;
     this.busy = false;   // true の間（プレイ中・測定中）は通信しない
-    this.lastTodayReq = 0; this.lastRankReq = 0; this.lastHistReq = 0; this.lastProfReq = 0;
+    this.lastTodayReq = 0; this.lastRankReq = 0; this.lastHistReq = 0; this.lastProfReq = 0; this.lastTitleReq = 0;
+    this.titles = null;   // 追加(1.5.21): 持っている称号 {titles: [...], equipped, season, start, end}
     if (this.enabled) {
       setInterval(() => this.tick(), 30000);
       window.addEventListener("online", () => { this.online = null; this.flush(); this.refresh(true); });
@@ -43,6 +44,7 @@ export class Sync {
     this.history = await dbGet("historycache:" + uid);
     this.ranking = await dbGet("rankingcache");
     this.profile = await dbGet("profilecache:" + uid);
+    this.titles = await dbGet("titlescache:" + uid);
     this.recent = []; this.profileFresh = false;
     this.refresh(true);
     this.flush();
@@ -64,6 +66,14 @@ export class Sync {
     const ev = { type: "profile", user_id: this.uid, ranking: on ? 1 : 0, display_name: name || "", at: this.nowStr() };
     this.localProf = ev;   // 修正(1.5.0): 送信の直後に古い値を読み込んでも、選び直しを求めない
     return this.add(ev);
+  }
+  // 追加(1.5.21): 付ける称号（'' ＝ 外す）。サーバーが持っている称号か確かめてから反映する
+  setTitle(id) { return this.add({ type: "title", user_id: this.uid, title_id: id || "", at: this.nowStr() }); }
+  myTitles() { return this.titles && this.titles.user_id === this.uid ? this.titles.titles || [] : []; }
+  equippedTitleId() {
+    const q = this.queue.filter((ev) => ev.type === "title" && ev.user_id === this.uid);
+    if (q.length) return q[q.length - 1].title_id || "";
+    return this.titles && this.titles.user_id === this.uid ? this.titles.equipped || "" : "";
   }
   // 今の選択：送信待ちの選択があればそれ、なければサーバーの値。{chosen, ranking, name} か、分からなければ null
   myProfile() {
@@ -114,6 +124,13 @@ export class Sync {
     return it ? it.top : [];
   }
   rankingTime() { return this.ranking ? this.ranking.updated_at || "" : ""; }
+  // 追加(1.5.21): 週間ランキング（今のシーズン）。サーバーが古い（週間がない）ときは null
+  weekly() { return this.ranking && this.ranking.weekly ? this.ranking.weekly : null; }
+  weeklyTop3(song, difficulty) {
+    const w = this.weekly(); if (!w) return null;
+    const it = (w.ranking || []).find((r) => r.song === song && r.difficulty === difficulty);
+    return it ? it.top : [];
+  }
   statusText() {
     if (!this.enabled) return "";
     const n = this.queue.length;
@@ -163,7 +180,8 @@ export class Sync {
       this.recent = this.recent.filter(([, t]) => now - t < 600000);
       await dbSet("queue:" + this.uid, this.queue).catch(() => {});
       if (acc.size) { this.fetchToday(); this.fetchHistory(); }
-      if (batch.some((ev) => (ev.type === "play" || ev.type === "profile") && acc.has(ev.event_id))) this.fetchRanking();
+      if (batch.some((ev) => (ev.type === "play" || ev.type === "profile" || ev.type === "title") && acc.has(ev.event_id))) this.fetchRanking();
+      if (batch.some((ev) => ev.type === "title")) this.fetchTitles();
       if (batch.some((ev) => ev.type === "profile" && acc.has(ev.event_id))) this.fetchProfile();
       const badName = (res.rejected || []).find((r) => r.error === "name");
       if (badName) this.lastError = "name";
@@ -196,6 +214,15 @@ export class Sync {
       if (r.ok && uid === this.uid) { this.profile = { ...r, user_id: uid }; this.profileFresh = true; dbSet("profilecache:" + uid, this.profile).catch(() => {}); }
     } catch {}
   }
+  async fetchTitles() {
+    if (!this.enabled || this.busy || !this.uid) return;
+    const uid = this.uid;
+    try {
+      const r = await this.req("GET", { action: "titles", key: this.key, user_id: uid });
+      if (r.ok && uid === this.uid) { this.titles = { ...r, user_id: uid }; dbSet("titlescache:" + uid, this.titles).catch(() => {}); }
+      else if (r.error === "action" && uid === this.uid) this.titles = { user_id: uid, titles: [], equipped: "" };   // Apps Script がまだ古い
+    } catch {}
+  }
   async fetchRanking() {
     if (!this.enabled || this.busy) return;
     try {
@@ -211,6 +238,7 @@ export class Sync {
     if (force || now - this.lastRankReq > 20000) { this.lastRankReq = now; this.fetchRanking(); }
     if (force || now - this.lastHistReq > 60000) { this.lastHistReq = now; this.fetchHistory(); }
     if (force || now - this.lastProfReq > 60000) { this.lastProfReq = now; this.fetchProfile(); }
+    if (force || now - this.lastTitleReq > 60000) { this.lastTitleReq = now; this.fetchTitles(); }
   }
   tick() { this.flush(); }
 }

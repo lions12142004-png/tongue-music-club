@@ -12,7 +12,7 @@ import { Sync } from "./sync.js";
 import { SYNC } from "./config.js";
 import { initClub, ClubScenes, ClubPlay } from "./club/scenes.js";   // 追加(1.5.0): Tongue Music Club の演出
 
-export const APP_VERSION = "1.5.19";
+export const APP_VERSION = "1.5.25";
 const MODEL_VERSION = "html2-rfsvm";     // 学習方法を変えたら上げる（保存してある特徴量から自動で学習し直す）
 const FEAT_VERSIONS = ["feat21-v1", "html1-feat21"];   // 特徴量の版（変えたら先頭に足す。古い特徴量は読まずに測り直しへ）
 const MOCK = new URLSearchParams(location.search).has("mock");
@@ -303,7 +303,8 @@ class App {
       await this.trainAndSave();
     }
     // 修正(1.5.0): PC版と同じく、測定済みなら「ようこそ」→ 客席へ。初めてなら 置き方 → 測定 → チュートリアル → 判定テスト → ご案内 → 曲選択
-    if (this.model) { this.rankView = false; this.menuSpread = 0; this.startWelcome(); }
+    // 修正(1.5.20): 測定済みなら、受付メニューへ（「プレイする」で客席へ案内）
+    if (this.model) { this.rankView = false; this.menuSpread = 0; this.go("LOBBY", "fade"); }
     else { this.firstFlow = true; this.firstGuide = true; this.placementMode = "first"; this.go("PLACEMENT", "zoom_in"); }
   }
 
@@ -574,7 +575,7 @@ class App {
     if (!navigator.wakeLock && !MOCK) { s.text("画面が消えないよう、自動ロックを", px, ny, 15, COL.yellow); s.text("「なし」にしてください", px, ny + 20, 15, COL.yellow); }
     if (first) {
       s.button(px + 100, 408, 180, 58, "次へ", () => this.setScene("CALIB_INTRO"), { bg: COL.green });
-      if (this.model) s.button(px - 10, 408, 100, 58, "戻る", () => this.go("SONG_SELECT", "zoom_out"), { bg: rgb(80, 80, 80), fg: COL.white });
+      if (this.model) s.button(px - 10, 408, 100, 58, "戻る", () => this.go("LOBBY", "zoom_out"), { bg: rgb(80, 80, 80), fg: COL.white });
     } else {
       s.button(px + 100, 408, 180, 58, "開演する", () => this.startSong({ ...SONGS[this.selSong], diff: this.selDiff || "NORMAL" }, false), { bg: COL.green });
       s.button(px - 10, 408, 100, 58, "戻る", () => this.go("DIFF_SELECT", "fade"), { bg: rgb(80, 80, 80), fg: COL.white });
@@ -719,7 +720,7 @@ class App {
     const ok = await this.trainAndSave();
     this.logCalib({ at: jst(), kind: "calibration", test_correct: "", missed_dirs: "", model_version: this.modelVersionStr() });
     await dbSet("caliblog:" + this.user.id, this.calibLog);
-    if (!ok) { this.popup("学習に失敗しました。もう一度測定してください", 4000, COL.red); this.setScene(this.model ? "SONG_SELECT" : "CALIB_INTRO"); return; }
+    if (!ok) { this.popup("学習に失敗しました。もう一度測定してください", 4000, COL.red); this.setScene(this.model ? "LOBBY" : "CALIB_INTRO"); return; }
     if (this.calibMode === "quick") {   // 修正(1.5.1): サクッとコースはチュートリアルなし。そのまま判定テスト（サウンドチェック）へ
       this.testState = "IDLE"; this.go("CHECK_DETECTION", "zoom_out"); return;
     }
@@ -748,7 +749,7 @@ class App {
       this.calibDataset = old.dataset; this.calibRoundData = old.roundData;
       this.model = old.model; this.modelMeta = old.meta; this.engine.model = this.model;
       this.calibMode = "full"; this.redoDirs = [];
-      this.popup("学習に失敗しました（再測定の前の判定のままです）", 4000, COL.red); this.setScene("SONG_SELECT"); return;
+      this.popup("学習に失敗しました（再測定の前の判定のままです）", 4000, COL.red); this.setScene("LOBBY"); return;
     }
     this.user.calibRedoAt = jst(); this.user.calibRedoDirs = dirs.join(",");
     await this.saveUser();
