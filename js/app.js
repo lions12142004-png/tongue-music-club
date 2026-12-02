@@ -12,7 +12,7 @@ import { Sync } from "./sync.js";
 import { SYNC } from "./config.js";
 import { initClub, ClubScenes, ClubPlay } from "./club/scenes.js";   // 追加(1.5.0): Tongue Music Club の演出
 
-export const APP_VERSION = "1.5.29";
+export const APP_VERSION = "1.6.0";
 const MODEL_VERSION = "html2-rfsvm";     // 学習方法を変えたら上げる（保存してある特徴量から自動で学習し直す）
 const FEAT_VERSIONS = ["feat21-v1", "html1-feat21"];   // 特徴量の版（変えたら先頭に足す。古い特徴量は読まずに測り直しへ）
 const MOCK = new URLSearchParams(location.search).has("mock");
@@ -47,7 +47,7 @@ const CALIB_STEPS = [
 const JUDGE_EARLY_MS = 200;    // 200ms前から判定
 const JUDGE_LATE_MS = 700;     // 700ms後まで判定（これより遅れたら MISS。修正(1.5.10): 1000 → 700。1.5.8 までは 400）
 const JUDGE_EXCELLENT_MS = 100; // ±100ms 以内なら Excellent（効果音もこのときだけ。1.5.11）
-const HOLD_BREAK_MS = 2000;    // ロングノーツの途中で、正しい方向が2秒続けて途切れたら MISS（今までは 1000）
+const HOLD_BREAK_MS = 2500;    // ロングノーツの途中で、正しい方向が2.5秒続けて途切れたら MISS（修正(1.5.30): 2000 → 2500）
 const INT_KEYS = new Set(["up", "down", "left", "right", "front"]);
 // 曲（PC版の SONGS の最初の3曲と同じ名前。名前が同じなら、PC とスマホで同じランキングになる）
 // 修正(1.5.0): PC版 1122_2 と同じく、メニュー表に12曲（4曲目からは「準備中」）
@@ -1327,7 +1327,7 @@ class App {
                 if (tk) this.addNorma(tk);
               }
             } else { this.missCount++; this.combo = 0; setFb("MISS", 30); }
-          } else if (note.missMs > HOLD_BREAK_MS) {   // 3. 不正解が2秒続いたらホールド切れ（修正(1.5.9): 1秒 → 2秒）
+          } else if (note.missMs > HOLD_BREAK_MS) {   // 3. 不正解が2.5秒続いたらホールド切れ（修正(1.5.9): 1秒 → 2秒、1.5.30: 2.5秒）
             note.active = false; note.isHolding = false; this.missCount++; this.combo = 0; setFb("MISS", 30);
           }
         }
