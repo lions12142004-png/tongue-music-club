@@ -50,7 +50,7 @@ const GLOSS = {
 const TICKET_JA = { gold: "1位", silver: "2位", bronze: "3位", brown: "参加賞" };
 const DIFF_JA_T = { EASY: "かんたん", NORMAL: "ふつう", HARD: "むずかしい" };
 // 半券に入れる曲名（長い曲名は短くする）
-const SONG_SHORT = { "エリーゼのために": "エリーゼ", "トルコ行進曲": "トルコ行進曲", "運命": "運命", "アイネ・クライネ・ナハトムジーク": "アイネクライネ" };
+const SONG_SHORT = { "エリーゼのために": "エリーゼ", "トルコ行進曲": "トルコ行進曲", "運命": "運命", "アイネ・クライネ・ナハトムジーク": "アイネクライネ", "交響曲第25番": "交響曲第25番" };
 const songShort = (t) => SONG_SHORT[t] || (String(t || "").length > 8 ? String(t).slice(0, 7) + "…" : String(t || ""));
 export class ClubArt {
   constructor(ts, fonts) {
