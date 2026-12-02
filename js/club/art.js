@@ -41,6 +41,12 @@ const TICKET_COL = {
   bronze: { fill: [217, 154, 108], edge: [122, 66, 32], ink: [62, 30, 8] },
   brown: { fill: [160, 126, 94], edge: [78, 52, 32], ink: [42, 26, 12] },
 };
+// 追加(1.5.26): 金・銀・銅の金属のグラデーション（上が明るく、真ん中に少し暗い帯、下でまた光る）
+const GLOSS = {
+  gold: [[0, "#fff6c2"], [0.28, "#f4d260"], [0.52, "#d9a92e"], [0.7, "#f8dc72"], [1, "#a8780f"]],
+  silver: [[0, "#ffffff"], [0.28, "#e3e7ee"], [0.52, "#a9afba"], [0.7, "#eef1f6"], [1, "#7c828d"]],
+  bronze: [[0, "#ffe0c6"], [0.28, "#e6a774"], [0.52, "#b56a3a"], [0.7, "#eeb487"], [1, "#7e4421"]],
+};
 const TICKET_JA = { gold: "1位", silver: "2位", bronze: "3位", brown: "参加賞" };
 const DIFF_JA_T = { EASY: "かんたん", NORMAL: "ふつう", HARD: "むずかしい" };
 // 半券に入れる曲名（長い曲名は短くする）
@@ -142,7 +148,9 @@ export class ClubArt {
     for (let a = -90; a <= 90; a += 30) pts.push([x + w - r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)]);
     pts.push([x + w, y + h], [x, y + h]);
     for (let a = 90; a >= -90; a -= 30) pts.push([x + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)]);
-    draw.polygon(surf, T.fill, pts); draw.polygon(surf, T.edge, pts, L ? 2 : 1);
+    draw.polygon(surf, T.fill, pts);
+    if (GLOSS[t.tier]) this._gloss(surf, pts, x, y, w, h, t, size);   // 追加(1.5.26): 金・銀・銅は光沢
+    draw.polygon(surf, T.edge, pts, L ? 2 : 1);
     const sx = x + w - stubW;
     if (L || M) draw.rect(surf, T.edge, [x + r + 3, y + 4, sx - x - r - 7, h - 8], 1, 2);
     for (let yy = y + 3; yy < y + h - 3; yy += 4) surf.fill(T.edge, [sx, yy, 1, 2]);
@@ -158,7 +166,42 @@ export class ClubArt {
       const ts = this.text(f2, line, T.ink), cx = sx + stubW / 2 - r / 2, ty = cy - (stub.length * lh) / 2 + i * lh;
       surf.blit(ts, [Math.round(cx - ts.w / 2), Math.round(ty)]);
     });
+    if (GLOSS[t.tier]) this._sparkles(surf, x, y, sx - x, h, t, size);
     return w;
+  }
+  // 金属の光沢：縦のグラデーション＋斜めのつや。大・中のチケットは、光の帯が流れる
+  _gloss(surf, pts, x, y, w, h, t, size) {
+    const g = GLOSS[t.tier], c = surf.x;
+    c.save(); c.beginPath(); pts.forEach(([px, py], i) => (i ? c.lineTo(px, py) : c.moveTo(px, py))); c.closePath(); c.clip();
+    const lg = c.createLinearGradient(0, y, 0, y + h); g.forEach(([o, col]) => lg.addColorStop(o, col)); c.fillStyle = lg; c.fillRect(x, y, w, h);
+    const sh = c.createLinearGradient(x, y, x + w * 0.6, y + h * 2.2);
+    [[0, 0], [0.38, 0], [0.47, 0.32], [0.5, 0.5], [0.53, 0.32], [0.62, 0], [1, 0]].forEach(([o, a]) => sh.addColorStop(o, `rgba(255,255,255,${a})`));
+    c.fillStyle = sh; c.fillRect(x, y, w, h);
+    if (size !== "s") {
+      const per = 2.8, seed = String(t.name || "").length * 0.37, ph = ((performance.now() / 1000 + seed) % per) / per;
+      const bx = x - 80 + ph * (w + 220), mv = c.createLinearGradient(bx - 40, y, bx + 40, y + h * 0.4);
+      [[0, 0], [0.45, 0.45], [0.5, 0.7], [0.55, 0.45], [1, 0]].forEach(([o, a]) => mv.addColorStop(o, `rgba(255,255,255,${a})`));
+      c.fillStyle = mv; c.fillRect(x, y, w, h);
+    }
+    c.fillStyle = "rgba(255,255,255,0.55)"; c.fillRect(x, y + 1, w, 1);
+    c.fillStyle = "rgba(0,0,0,0.12)"; c.fillRect(x, y + h - 2, w, 2);
+    c.restore();
+  }
+  // キラッと光る星（4本の光）。大・中のチケットは、またたく
+  _sparkles(surf, x, y, mw, h, t, size) {
+    const c = surf.x, now = performance.now() / 1000, L = size === "l", S = size === "s";
+    const spots = S ? [[0.08, 0.25, 3.2], [0.93, 0.75, 2.6]] : [[0.07, 0.24, L ? 6 : 4.5], [0.9, 0.74, L ? 5 : 4], [0.55, 0.12, L ? 3.5 : 3]];
+    spots.forEach(([fx, fy, r0], i) => {
+      const k = S ? 1 : 0.45 + 0.55 * Math.max(0, Math.sin(now * 2.4 + i * 2.1 + String(t.name || "").length));
+      const r = r0 * k, cx = x + mw * fx, cy = y + h * fy; if (r < 0.6) return;
+      c.save(); c.globalAlpha = 0.95;
+      const glow = c.createRadialGradient(cx, cy, 0, cx, cy, r * 1.6); glow.addColorStop(0, "rgba(255,255,255,0.9)"); glow.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = glow; c.beginPath(); c.arc(cx, cy, r * 1.6, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#ffffff"; c.beginPath();
+      const q = r * 0.22;
+      [[0, -r], [q, -q], [r, 0], [q, q], [0, r], [-q, q], [-r, 0], [-q, -q]].forEach(([dx, dy], j) => (j ? c.lineTo(cx + dx, cy + dy) : c.moveTo(cx + dx, cy + dy)));
+      c.closePath(); c.fill(); c.restore();
+    });
   }
   ticketWidth(t, size = "s", maxNameW = 0) {
     return this.ticketPad(size) + this._ticketName(t, size, maxNameW, [0, 0, 0]).w;
