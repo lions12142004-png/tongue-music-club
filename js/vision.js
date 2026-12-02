@@ -507,7 +507,8 @@ export function decideDirection(avgProbs, classes, raw, userCalib, stab, nowSec)
   //   パワーは MAX 判定（isFullPower）にだけ使う
   const cand = bestDir !== "face" ? bestDir : "none";
   const dir = stab.update(cand, highest, nowSec);
-  return { dir, ratio: highest, power, isFullPower: dir !== "none" && power >= 1.0 };
+  // 修正(1.5.29): 上は、出せていれば必ず MAX（パワーを見ない）
+  return { dir, ratio: highest, power, isFullPower: dir !== "none" && (dir === "up" || power >= 1.0) };
 }
 
 // ==========================================
