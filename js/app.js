@@ -12,7 +12,7 @@ import { Sync } from "./sync.js";
 import { SYNC } from "./config.js";
 import { initClub, ClubScenes, ClubPlay } from "./club/scenes.js";   // 追加(1.5.0): Tongue Music Club の演出
 
-export const APP_VERSION = "1.6.1";
+export const APP_VERSION = "1.6.2";
 const MODEL_VERSION = "html2-rfsvm";     // 学習方法を変えたら上げる（保存してある特徴量から自動で学習し直す）
 const FEAT_VERSIONS = ["feat21-v1", "html1-feat21"];   // 特徴量の版（変えたら先頭に足す。古い特徴量は読まずに測り直しへ）
 const MOCK = new URLSearchParams(location.search).has("mock");
@@ -65,8 +65,8 @@ const SONGS_PLAYABLE = [
   // 追加(1.5.17): 4曲目「アイネ・クライネ・ナハトムジーク」（曲の長さ 約88秒。最後のノーツは 84.7秒で終わる）
   { title: "アイネ・クライネ・ナハトムジーク", audio: "assets/audio/eine.m4a", beatmap: BM + "track10.json", end_time: 88000,
     beatmaps: { EASY: BM + "track10_easy.json", NORMAL: BM + "track10.json", HARD: BM + "track10_hard.json" } },
-  // 追加(1.6.1): 5曲目「交響曲第25番」（曲の長さ 約127秒。最後のノーツは 125.1秒で終わる）
-  { title: "交響曲第25番", audio: "assets/audio/sym25.m4a", beatmap: BM + "track11.json", end_time: 127000,
+  // 追加(1.6.1): 5曲目「交響曲第25番 ト短調 K.183」（曲の長さ 約127秒。最後のノーツは 125.1秒で終わる）
+  { title: "交響曲第25番 ト短調 K.183", audio: "assets/audio/sym25.m4a", beatmap: BM + "track11.json", end_time: 127000,
     beatmaps: { EASY: BM + "track11_easy.json", NORMAL: BM + "track11.json", HARD: BM + "track11_hard.json" } },
 ];
 const SONGS = SONGS_PLAYABLE.map((s) => ({ ...s, enabled: true })).concat(

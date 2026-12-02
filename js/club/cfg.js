@@ -6,7 +6,7 @@
 export const DIR = "assets/club/";
 export const TITLE_SE_SPARK = "spark.m4a";            // PC版：電気バチバチ_効果音ラボ.mp3
 export const TITLE_SE_LIGHTS_ON = "lights_on.m4a";    // PC版：スポットライトが当たる_効果音ラボ.mp3
-export const TITLE_BGM = "elise_3.m4a";               // PC版：elise_3.wav
+export const TITLE_BGM = "../audio/sym25.m4a";        // 修正(1.6.2): 交響曲第25番（5曲目と同じ音声）。前は elise_3.m4a
 export const TITLE_NEON_FONT = "neon_font.ttf";
 export const TITLE_BG_LIT_IMG = "bg_lit.png";
 export const TITLE_BG_DARK_IMG = "bg_dark.png";
@@ -159,7 +159,7 @@ export const STAGE_LANE_PARTICLE_RATE = 0.0;
 export const STAGE_PULSE_GAIN = 0.10, STAGE_PULSE_ADD = 5, STAGE_PULSE_SEC = 0.15, STAGE_PULSE_MIN_GAP = 0.35;
 
 // --- 1116_2：画面ごとの BGM・案内 ---
-export const BGM_LOGIN = "elise_3.m4a", BGM_CALIB = "carib.m4a", BGM_MENU = "song.m4a", BGM_CHECK = "carib.m4a";
+export const BGM_LOGIN = "../audio/sym25.m4a",   /* 修正(1.6.2): タイトルと同じ曲のまま、ログイン・受付へ続ける */ BGM_CALIB = "carib.m4a", BGM_MENU = "song.m4a", BGM_CHECK = "carib.m4a";
 export const BGM_CALIB_RATE = 0.5, BGM_FADE_MS = 500;
 export const CLUB_WELCOME_T_PAN = 0.8, CLUB_WELCOME_T_TABLE = 1.6, CLUB_WELCOME_T_OPEN = 2.2, CLUB_WELCOME_T_END = 3.0;
 export const CLUB_CROWD_SPARSE_DIST = 70, CLUB_CROWD_SPARSE_LOOK = 14, CLUB_CROWD_STAND_AFTER = 0.8;
