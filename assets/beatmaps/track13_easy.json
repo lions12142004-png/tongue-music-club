@@ -98,17 +98,13 @@
     "duration": 5000
   },
   {
-    "time": 75076,
-    "type": "left"
-  },
-  {
     "time": 75504,
     "type": "shoulder_L",
     "duration": 5857
   },
   {
     "time": 76361,
-    "type": "left",
+    "type": "right",
     "duration": 5000
   },
   {
