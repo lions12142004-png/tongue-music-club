@@ -47,6 +47,13 @@ const GLOSS = {
   silver: [[0, "#ffffff"], [0.28, "#e3e7ee"], [0.52, "#a9afba"], [0.7, "#eef1f6"], [1, "#7c828d"]],
   bronze: [[0, "#ffe0c6"], [0.28, "#e6a774"], [0.52, "#b56a3a"], [0.7, "#eeb487"], [1, "#7e4421"]],
 };
+// 追加(1.6.5): season2（ハンバーガー）のバンズの色
+const BURGER_BUN = {
+  gold: { stops: [[0, "#fff7c8"], [0.3, "#f7d65e"], [0.6, "#d6a326"], [0.8, "#f6d36a"], [1, "#9c6e0c"]], edge: "#7a5608", seed: "#fffbe8", ink: "#3e2800" },
+  silver: { stops: [[0, "#ffffff"], [0.3, "#e6e9ef"], [0.6, "#a7adb8"], [0.8, "#eef1f6"], [1, "#737985"]], edge: "#5c626d", seed: "#ffffff", ink: "#23272e" },
+  bronze: { stops: [[0, "#ffe3cc"], [0.3, "#eaa877"], [0.6, "#b4683a"], [0.8, "#efb68a"], [1, "#77401f"]], edge: "#6a3818", seed: "#fff2e4", ink: "#341806" },
+  brown: { stops: [[0, "#f3cf96"], [0.4, "#d99a52"], [1, "#9a6230"]], edge: "#6a4220", seed: "#fbeed6", ink: "#2e1a08" },
+};
 const TICKET_JA = { gold: "1位", silver: "2位", bronze: "3位", brown: "参加賞" };
 const DIFF_JA_T = { EASY: "かんたん", NORMAL: "ふつう", HARD: "むずかしい" };
 // 半券に入れる曲名（長い曲名は短くする）
@@ -137,6 +144,7 @@ export class ClubArt {
   // 追加(1.5.21): 称号のチケット。t = {name, tier, season, start, end, kind}。size: "s"（ランキングの名前の横）/ "m"（受付）/ "l"（称号の画面）
   //   左＝称号、点線の右（半券）＝順位とシーズン。両端に半円の切り込み。返り値は幅
   ticket(surf, x, y, t, size = "s", fixedW = 0, maxNameW = 0) {
+    if (Number(t.season) === 2) return this._burger(surf, x, y, t, size, fixedW, maxNameW);   // 追加(1.6.5): season2 はハンバーガー
     const T = TICKET_COL[t.tier] || TICKET_COL.brown, L = size === "l", M = size === "m";
     const h = L ? 56 : M ? 30 : 18;
     const fS = this._tfont(L ? 12 : 10);
@@ -168,6 +176,102 @@ export class ClubArt {
     });
     if (GLOSS[t.tier]) this._sparkles(surf, x, y, sx - x, h, t, size);
     return w;
+  }
+  // =====================================================
+  // 追加(1.6.5): season2 の称号は「ハンバーガー」。上のバンズ（ゴマ）・レタス・チーズ・パティ（称号）・下のバンズ（順位など）
+  //   金・銀・銅はバンズが金属の光沢で、光の帯が流れて星がまたたく。茶はこんがり焼けたバンズ
+  // =====================================================
+  _burger(surf, x, y, t, size, fixedW, maxNameW) {
+    const c = surf.x, L = size === "l", M = size === "m", S_ = size === "s", tier = t.tier || "brown";
+    const H = L ? 66 : M ? 42 : 22;
+    const nm = this._ticketName(t, size, fixedW ? fixedW - 34 : maxNameW, [255, 243, 214]);
+    const w = fixedW || (M ? 36 : 18) + nm.w;
+    const tb = L ? 20 : M ? 13 : 6, lt = L ? 4 : M ? 3 : 1.5, ph = L ? 25 : M ? 16 : 11, bb = H - tb - lt - ph;
+    const yP = y + tb + lt, yB = yP + ph, now = performance.now() / 1000, seed = String(t.name || "").length;
+    const BUN = BURGER_BUN[tier] || BURGER_BUN.brown, shiny = tier !== "brown";
+    const bunGrad = (y0, y1) => { const g = c.createLinearGradient(0, y0, 0, y1); BUN.stops.forEach(([o, col]) => g.addColorStop(o, col)); return g; };
+    const topPath = () => { const k = Math.min(w * 0.22, tb * 4); c.beginPath(); c.moveTo(x, y + tb + 1); c.bezierCurveTo(x, y + tb * 0.15, x + k * 0.4, y, x + k, y);
+      c.lineTo(x + w - k, y); c.bezierCurveTo(x + w - k * 0.4, y, x + w, y + tb * 0.15, x + w, y + tb + 1); c.closePath(); };
+    const botPath = () => { const k = Math.min(w * 0.12, bb * 2.2); c.beginPath(); c.moveTo(x, yB - 1); c.lineTo(x + w, yB - 1); c.lineTo(x + w, yB + bb * 0.45);
+      c.bezierCurveTo(x + w, y + H, x + w - k * 0.3, y + H, x + w - k, y + H); c.lineTo(x + k, y + H); c.bezierCurveTo(x + k * 0.3, y + H, x, y + H, x, yB + bb * 0.45); c.closePath(); };
+    const silhouette = () => { c.beginPath(); c.rect(x - 2, y, w + 4, H); };
+    c.save();
+    c.shadowColor = "rgba(0,0,0,0.35)"; c.shadowBlur = S_ ? 0 : (L ? 6 : 3); c.shadowOffsetY = L ? 2 : 1;
+    // 下のバンズ
+    c.fillStyle = bunGrad(yB, y + H); botPath(); c.fill(); c.shadowColor = "transparent";
+    c.strokeStyle = BUN.edge; c.lineWidth = L ? 1.6 : 1; c.stroke();
+    // パティ（こんがり＋焼き目）
+    const pg = c.createLinearGradient(0, yP, 0, yB); pg.addColorStop(0, "#8a4622"); pg.addColorStop(0.5, "#5e2c12"); pg.addColorStop(1, "#3e1c0a");
+    c.fillStyle = pg; c.beginPath(); c.roundRect(x - 1, yP, w + 2, ph, Math.min(ph / 2, L ? 9 : 5)); c.fill();
+    c.fillStyle = "rgba(255,190,140,0.35)"; c.fillRect(x + 6, yP + 1.5, w - 12, 1);
+    if (!S_) { c.strokeStyle = "rgba(20,8,2,0.35)"; c.lineWidth = L ? 2 : 1.4;
+      for (const fx of [0.06, 0.94]) { c.beginPath(); c.moveTo(x + w * fx - 4, yP + 3); c.lineTo(x + w * fx + 4, yB - 3); c.stroke(); } }
+    // チーズ（とろけて垂れる）
+    c.fillStyle = "#ffc93c"; c.beginPath(); c.moveTo(x + 2, yP - 0.5); c.lineTo(x + w - 2, yP - 0.5);
+    const drips = L ? [0.18, 0.47, 0.8] : M ? [0.25, 0.72] : [0.5];
+    for (let i = drips.length - 1; i >= 0; i--) { const dx = x + w * drips[i], dl = L ? 7 : M ? 5 : 2.5;
+      c.lineTo(dx + dl, yP - 0.5); c.quadraticCurveTo(dx, yP + dl * 1.4, dx - dl, yP - 0.5); }
+    c.closePath(); c.fill();
+    // レタス（波）
+    c.fillStyle = "#5cb83a"; c.beginPath(); c.moveTo(x - 2, y + tb - 1); const wv = L ? 12 : M ? 9 : 6;
+    for (let xx = x - 2; xx <= x + w + 2; xx += wv) c.quadraticCurveTo(xx + wv / 2, y + tb + lt + (L ? 6 : 3.5), xx + wv, y + tb - 1 + lt * 0.3);
+    c.lineTo(x + w + 2, y + tb + lt); c.lineTo(x - 2, y + tb + lt); c.closePath(); c.fill();
+    // 上のバンズ（ドーム＋ゴマ）
+    c.shadowColor = "rgba(0,0,0,0.3)"; c.shadowBlur = S_ ? 0 : (L ? 4 : 2); c.shadowOffsetY = 1;
+    c.fillStyle = bunGrad(y, y + tb + 1); topPath(); c.fill(); c.shadowColor = "transparent";
+    c.strokeStyle = BUN.edge; c.lineWidth = L ? 1.6 : 1; c.stroke();
+    if (!(size === "s")) {
+      c.fillStyle = BUN.seed; const n = Math.max(4, Math.round(w / (L ? 34 : 28)));
+      for (let i = 0; i < n; i++) { const fx = (i + 0.5) / n, sx = x + w * (0.08 + fx * 0.84), sy = y + tb * (0.32 + 0.28 * ((i * 7) % 3) / 2);
+        c.save(); c.translate(sx, sy); c.rotate(((i * 37) % 60 - 30) * Math.PI / 180); c.beginPath(); c.ellipse(0, 0, L ? 3.6 : 2.6, L ? 1.6 : 1.2, 0, 0, Math.PI * 2); c.fill(); c.restore(); }
+    }
+    // 光沢：バンズの上にハイライト。金・銀・銅は斜めのつやと、流れる光の帯
+    c.save(); topPath(); c.clip();
+    const hl = c.createLinearGradient(0, y, 0, y + tb); hl.addColorStop(0, "rgba(255,255,255,0.75)"); hl.addColorStop(0.45, "rgba(255,255,255,0.15)"); hl.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = hl; c.fillRect(x, y, w, tb * 0.6); c.restore();
+    if (shiny) {
+      c.save(); topPath(); botPath(); c.clip();
+      const sh = c.createLinearGradient(x, y, x + w * 0.6, y + H * 2.2);
+      [[0, 0], [0.38, 0], [0.47, 0.35], [0.5, 0.6], [0.53, 0.35], [0.62, 0], [1, 0]].forEach(([o, a]) => sh.addColorStop(o, `rgba(255,255,255,${a})`));
+      c.fillStyle = sh; c.fillRect(x, y, w, H);
+      if (!S_) { const ph2 = ((now + seed * 0.37) % 2.4) / 2.4, bx = x - 80 + ph2 * (w + 200), mv = c.createLinearGradient(bx - 36, y, bx + 36, y + H * 0.5);
+        [[0, 0], [0.45, 0.55], [0.5, 0.9], [0.55, 0.55], [1, 0]].forEach(([o, a]) => mv.addColorStop(o, `rgba(255,255,255,${a})`)); c.fillStyle = mv; c.fillRect(x, y, w, H); }
+      c.restore();
+    }
+    // 称号（パティ）
+    let ns = nm; if (nm.h > ph + 2) { const k = (ph + 2) / nm.h; c.save(); c.translate(Math.round(x + w / 2 - nm.w * k / 2), Math.round(yP + ph / 2 - nm.h * k / 2)); c.scale(k, k);
+      c.shadowColor = "rgba(0,0,0,0.6)"; c.shadowBlur = 2; c.drawImage(nm.c, 0, 0, nm.w, nm.h); c.restore(); ns = null; }
+    if (ns) { c.save(); c.shadowColor = "rgba(0,0,0,0.6)"; c.shadowBlur = L ? 3 : 2; c.shadowOffsetY = 1; surf.blit(ns, [Math.round(x + w / 2 - ns.w / 2), Math.round(yP + ph / 2 - ns.h / 2)]); c.restore(); }
+    // 下のバンズの文字（大きいときだけ）
+    if (L) {
+      const md = (d) => { const p = String(d || "").split("-"); return p.length === 3 ? `${Number(p[1])}/${Number(p[2])}` : ""; };
+      const info = t.kind === "king" ? `${TICKET_JA[tier]}・ランキング王・${md(t.start)}〜${md(t.end)}`
+        : `${TICKET_JA[tier]}・${songShort(t.song)}・${DIFF_JA_T[t.difficulty] || t.difficulty || ""}・${md(t.start)}〜${md(t.end)}`;
+      let f = this._tfont(10); if (f.size(info)[0] > w - 20) f = this._tfont(9);
+      const ts = this.text(f, info, BUN.ink); surf.blit(ts, [Math.round(x + w / 2 - ts.w / 2), Math.round(yB + bb / 2 - ts.h / 2)]);
+    } else if (M) {
+      const ts = this.text(this._tfont(9), `S${t.season}`, BUN.ink); surf.blit(ts, [Math.round(x + w / 2 - ts.w / 2), Math.round(yB + bb / 2 - ts.h / 2)]);
+    }
+    c.restore();
+    // キラッと光る星（シーズン1より多め・大きめ）
+    if (shiny) {
+      const spots = size === "s" ? [[0.06, 0.2, 3.6], [0.94, 0.3, 3], [0.5, 0.92, 2.4]]
+        : [[0.05, 0.18, L ? 7.5 : 5.5], [0.93, 0.25, L ? 6.5 : 5], [0.35, 0.06, L ? 4.5 : 3.5], [0.68, 0.1, L ? 5 : 4], [0.97, 0.88, L ? 4.5 : 3.5], [0.03, 0.9, L ? 4 : 3]];
+      spots.forEach(([fx, fy, r0], i) => {
+        const k = size === "s" ? 1 : 0.35 + 0.65 * Math.max(0, Math.sin(now * 2.8 + i * 1.7 + seed));
+        this._star(c, x + w * fx, y + H * fy, r0 * k);
+      });
+    }
+    return w;
+  }
+  _star(c, cx, cy, r) {
+    if (r < 0.6) return;
+    c.save();
+    const glow = c.createRadialGradient(cx, cy, 0, cx, cy, r * 1.8); glow.addColorStop(0, "rgba(255,255,255,0.95)"); glow.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = glow; c.beginPath(); c.arc(cx, cy, r * 1.8, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#ffffff"; c.beginPath(); const q = r * 0.2;
+    [[0, -r], [q, -q], [r, 0], [q, q], [0, r], [-q, q], [-r, 0], [-q, -q]].forEach(([dx, dy], j) => (j ? c.lineTo(cx + dx, cy + dy) : c.moveTo(cx + dx, cy + dy)));
+    c.closePath(); c.fill(); c.restore();
   }
   // 金属の光沢：縦のグラデーション＋斜めのつや。大・中のチケットは、光の帯が流れる
   _gloss(surf, pts, x, y, w, h, t, size) {
@@ -204,6 +308,7 @@ export class ClubArt {
     });
   }
   ticketWidth(t, size = "s", maxNameW = 0) {
+    if (Number(t.season) === 2) return size === "l" ? 330 : (size === "m" ? 36 : 18) + this._ticketName(t, size, maxNameW, [0, 0, 0]).w;
     return this.ticketPad(size) + this._ticketName(t, size, maxNameW, [0, 0, 0]).w;
   }
   ticketPad(size) { return size === "l" ? 32 + 104 : size === "m" ? 20 + 30 : 12 + 9; }

@@ -857,7 +857,7 @@ export const ClubScenes = {
           while (nt.w > room - (tw ? tw + 10 : 0) && nm.length > 1) { nm = nm.slice(0, -1); nt = art.text(F.m_sm, nm + "…", col); }
           s.blit(nt, [nx, yy]);
           let ex = nx + nt.w + 8;
-          if (e.title) ex += art.ticket(s, ex + 2, yy, e.title, "s", 0, tLim) + 10;
+          if (e.title) ex += art.ticket(s, ex + 2, Number(e.title.season) === 2 ? yy - 2 : yy, e.title, "s", 0, tLim) + 10;
           const dot = mix(col, C.CLUB_COL_PAPER, 0.45);
           for (let dx = ex; dx < SX - sc.w - 8; dx += 7) s.fill(dot, [dx, yy + 10, 2, 2]);
         }
@@ -1154,7 +1154,7 @@ export const ClubScenes = {
         const tLim = title ? Math.max(60, 330 - nt.w - 10 - art.ticketPad("s")) : 0, tw = title ? art.ticketWidth(title, "s", tLim) + 12 : 0;
         while (nt.w > 330 - tw && nm.length > 1) { nm = nm.slice(0, -1); nt = art.text(F.m_sm, nm + "…", col); }
         s.blit(nt, [P.x + 173, y + 2]);
-        if (title) art.ticket(s, P.x + 173 + nt.w + 10, y + 3, title, "s", 0, tLim);   // 追加(1.5.21): 名前の横に称号
+        if (title) art.ticket(s, P.x + 173 + nt.w + 10, Number(title.season) === 2 ? y + 1 : y + 3, title, "s", 0, tLim);   // 追加(1.5.21): 名前の横に称号
         const ct = art.text(F.m_md, `×${n}`, col); s.blit(ct, [P.x + 543 - ct.w, y - 2]);
         if (j < Math.min(rows.length, 8) - 1) s.fill([232, 208, 204], [P.x + 97, y + 25, 446, 1]);
       });
@@ -1180,7 +1180,7 @@ export const ClubScenes = {
     const id = this.user ? this.user.id : "", name = `ようこそ ${id} 様`;
     art.text_c(S, F.m_lg.size(name)[0] <= sr.w - 20 ? F.m_lg : F.m_md, name, PINK, W / 2, sr.y + 6);
     const tt = this.equippedTitle();
-    if (tt) { const tw = art.ticketWidth(tt, "m"); art.ticket(S, Math.round(W / 2 - tw / 2), sr.y + 54, tt, "m"); }
+    if (tt) { const tw = art.ticketWidth(tt, "m"); art.ticket(S, Math.round(W / 2 - tw / 2), Number(tt.season) === 2 ? sr.y + 48 : sr.y + 54, tt, "m"); }
     else art.text_c(S, F.m_sm, "称号：なし", [180, 170, 178], W / 2, sr.y + 60);
     this.appBtn(BTN.lobbyPlay, "プレイする", C.CLUB_COL_PINK_DEEP, [40, 8, 20], () => { this.rankView = false; this.menuSpread = 0; this.startWelcome(); }, F.m_lg);
     const items = [
@@ -1221,7 +1221,7 @@ export const ClubScenes = {
     if (msg) art.text_c(S, F.m_sm, msg, GOLD, W / 2, 200);
     const per = 6, pages = Math.max(1, Math.ceil(list.length / per)), page = Math.min(this.titlePage || 0, pages - 1);
     list.slice(page * per, page * per + per).forEach((t, i) => {
-      const x = W / 2 - 340 + (i % 2) * 350, y = 142 + Math.floor(i / 2) * 72, on = t.id === cur, r = R(x - 4, y - 4, 338, 64);
+      const x = W / 2 - 340 + (i % 2) * 350, y = 142 + Math.floor(i / 2) * 72, on = t.id === cur, r = R(x - 4, y - 4, 338, Number(t.season) === 2 ? 72 : 64);
       if (on) { draw.rect(S, GOLD, r, 3, 8); }
       else if (this.hov(r)) draw.rect(S, [232, 176, 192], r, 2, 8);
       art.ticket(S, x, y, t, "l", 330);
