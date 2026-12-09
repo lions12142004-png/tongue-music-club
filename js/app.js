@@ -12,7 +12,7 @@ import { Sync } from "./sync.js";
 import { SYNC } from "./config.js";
 import { initClub, ClubScenes, ClubPlay } from "./club/scenes.js";   // 追加(1.5.0): Tongue Music Club の演出
 
-export const APP_VERSION = "1.6.5";
+export const APP_VERSION = "1.6.7";
 const MODEL_VERSION = "html2-rfsvm";     // 学習方法を変えたら上げる（保存してある特徴量から自動で学習し直す）
 const FEAT_VERSIONS = ["feat21-v1", "html1-feat21"];   // 特徴量の版（変えたら先頭に足す。古い特徴量は読まずに測り直しへ）
 const MOCK = new URLSearchParams(location.search).has("mock");
@@ -71,9 +71,12 @@ const SONGS_PLAYABLE = [
   // 追加(1.6.3): 6曲目「ハレルヤ」（曲の長さ 約76秒。最後のノーツは 76.0秒で終わる）
   { title: "ハレルヤ", audio: "assets/audio/hallelujah.m4a", beatmap: BM + "track12.json", end_time: 76400,
     beatmaps: { EASY: BM + "track12_easy.json", NORMAL: BM + "track12.json", HARD: BM + "track12_hard.json" } },
+  // 追加(1.6.7): 7曲目「メヌエット」（曲の長さ 約108秒。最後のノーツは 107.9秒で終わる）
+  { title: "メヌエット", audio: "assets/audio/menuet.m4a", beatmap: BM + "track13.json", end_time: 108000,
+    beatmaps: { EASY: BM + "track13_easy.json", NORMAL: BM + "track13.json", HARD: BM + "track13_hard.json" } },
 ];
 const SONGS = SONGS_PLAYABLE.map((s) => ({ ...s, enabled: true })).concat(
-  ["仮の曲7", "仮の曲8", "仮の曲9", "仮の曲10", "仮の曲11", "仮の曲12"]
+  ["仮の曲8", "仮の曲9", "仮の曲10", "仮の曲11", "仮の曲12"]
     .map((title) => ({ title, audio: "assets/audio/elise2.m4a", beatmap: BM + "track6.json", end_time: 120000, enabled: false })));
 // 追加(1.5.12): その曲・難易度の譜面ファイル
 export const beatmapFor = (song) => (song.beatmaps && song.beatmaps[song.diff || "NORMAL"]) || song.beatmap;
@@ -119,6 +122,12 @@ function jst(d = new Date()) {
     return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(d).replace("T", " ");
   } catch { return `${localDate(d)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`; }
 }
+// 追加(1.6.6): 1日の切り替えは 4:00（日本時間）。0:00〜3:59 は前の日として数える（2026-12-09 4:00 より前は今まで通り 0:00）
+const DAY_CUTOVER = "2026-12-09 04:00:00";
+function gameDate() {
+  const now = jst();
+  return now < DAY_CUTOVER ? now.slice(0, 10) : jst(new Date(Date.now() - 4 * 3600 * 1000)).slice(0, 10);
+}
 function addDays(dateStr, n) { const [y, m, d] = dateStr.split("-").map(Number); return localDate(new Date(y, m - 1, d + n)); }
 function shuffle(a, k) { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b.slice(0, k); }
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -154,7 +163,7 @@ class App {
     // 記録の送受信（config.js が空なら通信しない）。動作確認モードでは URL で試験用サーバーを指定できる
     const qp = new URLSearchParams(location.search);
     const syncCfg = (MOCK && qp.get("sync")) ? { url: qp.get("sync"), key: qp.get("key") || "" } : SYNC;
-    this.sync = new Sync(syncCfg, "phone", APP_VERSION, () => localDate(), () => jst());
+    this.sync = new Sync(syncCfg, "phone", APP_VERSION, () => gameDate(), () => jst());
     this.setupInput();
     this.setupIdForm();
     document.addEventListener("visibilitychange", () => this.onVisibility());
@@ -310,7 +319,7 @@ class App {
     }
     // 修正(1.5.0): PC版と同じく、測定済みなら「ようこそ」→ 客席へ。初めてなら 置き方 → 測定 → チュートリアル → 判定テスト → ご案内 → 曲選択
     // 修正(1.5.20): 測定済みなら、受付メニューへ（「プレイする」で客席へ案内）
-    if (this.model) { this.rankView = false; this.menuSpread = 0; this.go("LOBBY", "fade"); }
+    if (this.model) { this.rankView = false; this.menuSpread = this.newestSpread(); this.go("LOBBY", "fade"); }
     else { this.firstFlow = true; this.firstGuide = true; this.placementMode = "first"; this.go("PLACEMENT", "zoom_in"); }
   }
 
@@ -342,7 +351,7 @@ class App {
     return true;
   }
   async createUser(id) {
-    const today = localDate();
+    const today = gameDate();
     this.user = { id, created: jst(), firstUseDate: today, calib: clone(DEFAULT_CALIB), config: { ...DEFAULT_CONFIG }, calibrated: false, scores: {} };
     this.userCalib = clone(DEFAULT_CALIB); this.config = { ...DEFAULT_CONFIG };
     this.model = null; this.modelMeta = null; this.calibDataset = {}; this.calibRoundData = {};
@@ -1046,7 +1055,7 @@ class App {
 
   // 記録（1プレイ）
   beginPlayLog() {
-    const today = localDate();
+    const today = gameDate();
     const d = this.todayRec();
     d.plays++;
     this.play = {
@@ -1089,10 +1098,10 @@ class App {
     this.sync.addCalib({ user_id: this.user.id, ...r });
   }
   // 今日のノルマ（PC とスマホの合計）
-  todayCounts() { return this.sync.combinedToday(this.daily[localDate()] || {}); }
+  todayCounts() { return this.sync.combinedToday(this.daily[gameDate()] || {}); }
   todayCleared() { return this.sync.isCleared(this.todayCounts()); }
   todayRec() {
-    const today = localDate();
+    const today = gameDate();
     if (!this.daily[today]) this.daily[today] = { up: 0, down: 0, left: 0, right: 0, front: 0, cleared: 0, cleared_at: "", plays: 0, completed_plays: 0 };
     return this.daily[today];
   }
@@ -1106,7 +1115,7 @@ class App {
     const wasCleared = this.todayCleared();
     const d = this.todayRec();
     d[k] = (d[k] || 0) + 1;              // この端末で数えた回数（CSV 用）
-    this.sync.addNorma(k, localDate());   // PC との合計のために送る
+    this.sync.addNorma(k, gameDate());   // PC との合計のために送る
     this.normaThisPlay[k]++;
     if (this.play) this.play["norma_" + k]++;
     this.popup(`${DIR_JA[k]} +1`, 1200, COL.yellow, FS.md, 92);
@@ -1640,11 +1649,11 @@ class App {
   drawCalendar(x, y, w, h) {
     const s = this.scr;
     s.rrect(x, y, w, h, 10, "#16161E", "#444", 1);
-    const start = (this.user && this.user.firstUseDate) || localDate();
+    const start = (this.user && this.user.firstUseDate) || gameDate();
     const end = addDays(start, 30);
     s.text(`記録（${start.slice(5).replace("-", "/")}〜${end.slice(5).replace("-", "/")}）`, x + 12, y + 8, 15, COL.white);
     s.text("●クリア △遊んだ", x + w - 12, y + 8, 14, "#AAA", "right");
-    const today = localDate();
+    const today = gameDate();
     const cw = 50, ch = 34, gx = x + 10, gy = y + 34;
     const hist = this.sync.historyMap();
     for (let i = 0; i < 31; i++) {
@@ -1834,7 +1843,7 @@ const DIR_JA_CAL = { up: "上", down: "下", left: "左", right: "右", front: "
 Object.assign(App.prototype, {
   mockLike() { return MOCK; },
   dbGetSafe(k) { return dbGet(k).catch(() => null); },
-  laneIndex, localDate: () => localDate(), addDays,
+  laneIndex, localDate: () => gameDate(), addDays,
 });
 Object.defineProperties(App.prototype, {
   appVersion: { get: () => APP_VERSION }, nameRe: { get: () => NAME_RE }, songs: { get: () => SONGS },

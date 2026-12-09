@@ -1,0 +1,164 @@
+[
+  {
+    "time": 2647,
+    "type": "up",
+    "duration": 5000
+  },
+  {
+    "time": 7790,
+    "type": "down",
+    "duration": 5000
+  },
+  {
+    "time": 12933,
+    "type": "front",
+    "duration": 5000
+  },
+  {
+    "time": 19290,
+    "type": "shoulder_L",
+    "duration": 6357
+  },
+  {
+    "time": 20647,
+    "type": "right",
+    "duration": 5000
+  },
+  {
+    "time": 27504,
+    "type": "down",
+    "duration": 5000
+  },
+  {
+    "time": 33504,
+    "type": "up",
+    "duration": 5000
+  },
+  {
+    "time": 39504,
+    "type": "down",
+    "duration": 5000
+  },
+  {
+    "time": 45076,
+    "type": "left"
+  },
+  {
+    "time": 45504,
+    "type": "right"
+  },
+  {
+    "time": 45933,
+    "type": "left"
+  },
+  {
+    "time": 46361,
+    "type": "shoulder_R",
+    "duration": 6286
+  },
+  {
+    "time": 47647,
+    "type": "left",
+    "duration": 5000
+  },
+  {
+    "time": 54076,
+    "type": "front",
+    "duration": 5000
+  },
+  {
+    "time": 59647,
+    "type": "up"
+  },
+  {
+    "time": 60076,
+    "type": "left"
+  },
+  {
+    "time": 60933,
+    "type": "right"
+  },
+  {
+    "time": 61361,
+    "type": "down"
+  },
+  {
+    "time": 61790,
+    "type": "shoulder_R",
+    "duration": 6286
+  },
+  {
+    "time": 63076,
+    "type": "left",
+    "duration": 5000
+  },
+  {
+    "time": 69504,
+    "type": "front",
+    "duration": 5000
+  },
+  {
+    "time": 75076,
+    "type": "left"
+  },
+  {
+    "time": 75504,
+    "type": "shoulder_L",
+    "duration": 5857
+  },
+  {
+    "time": 76361,
+    "type": "left",
+    "duration": 5000
+  },
+  {
+    "time": 82790,
+    "type": "up"
+  },
+  {
+    "time": 83218,
+    "type": "down"
+  },
+  {
+    "time": 83647,
+    "type": "up"
+  },
+  {
+    "time": 84076,
+    "type": "down",
+    "duration": 428
+  },
+  {
+    "time": 84933,
+    "type": "shoulder_L",
+    "duration": 6285
+  },
+  {
+    "time": 86218,
+    "type": "right",
+    "duration": 5000
+  },
+  {
+    "time": 92647,
+    "type": "up"
+  },
+  {
+    "time": 93076,
+    "type": "down"
+  },
+  {
+    "time": 93504,
+    "type": "up",
+    "duration": 5000
+  },
+  {
+    "time": 100361,
+    "type": "shoulder_R",
+    "duration": 7572
+  },
+  {
+    "time": 102933,
+    "type": "left",
+    "duration": 5000
+  }
+]
