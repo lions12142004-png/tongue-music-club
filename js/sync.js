@@ -135,7 +135,9 @@ export class Sync {
     if (!this.enabled) return "";
     const n = this.queue.length;
     if (this.online === false) return n ? `オフライン（未送信 ${n}件）` : "オフライン";
-    return n ? `未送信 ${n}件` : "";
+    // 修正(1.6.4): 送れない理由（サーバーの答え）も出す。key ＝ 合言葉が違う
+    const why = this.lastError === "key" ? "合言葉が違います" : this.lastError && this.lastError !== "name" ? this.lastError.slice(0, 40) : "";
+    return n ? `未送信 ${n}件${why ? `（${why}）` : ""}` : "";
   }
 
   // ---------- 通信 ----------
@@ -173,6 +175,7 @@ export class Sync {
       const batch = this.queue.slice(0, 50);
       const res = await this.req("POST", null, { action: "push", key: this.key, device: this.device, app_version: this.appVersion, events: batch });
       if (!res.ok) { this.lastError = String(res.error); return; }
+      this.lastError = "";
       const acc = new Set(res.accepted || []), bad = new Set((res.rejected || []).map((r) => r.event_id));
       const now = Date.now();
       for (const ev of this.queue) if (acc.has(ev.event_id) && ev.type === "norma") this.recent.push([ev, now]);
