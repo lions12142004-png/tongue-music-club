@@ -8,6 +8,7 @@ import { TitleScene } from "./title.js";
 import { ClubArt, TransitionManager, makeFonts, bookPages, menuSongRects, menuDiffRects, menuTurnRects, chartBtnRect, mixerRects, faderY, faderRatio } from "./art.js";
 import { PlayStage, StageShow, p3d } from "./stage.js";
 import { ClubSound } from "./sound.js";
+import { Story } from "./story.js";   // 追加(1.7.0): ストーリーモード
 
 const PINK = C.CLUB_COL_PINK, CREAM = C.CLUB_COL_CREAM, GOLD = C.CLUB_COL_GOLD;
 const DIRS5 = ["up", "down", "left", "right", "front"], DIR_JA = { up: "上", down: "下", left: "左", right: "右", front: "前" };
@@ -47,12 +48,12 @@ const BTN = {
   tutYes: R(W / 2 + 40, 282, 110, 38), tutNo: R(W / 2 + 160, 282, 110, 38),
   homeExport: R(W / 2 - 190, 420, 180, 40), homeBack: R(W / 2 + 10, 420, 180, 40),
   // 追加(1.5.20): 受付メニュー（ログインのあと。受付のタブレットにボタンを並べる）と、称号の付け替え
-  lobbyPlay: R(W / 2 - 150, 150, 300, 56), songLobby: R(642, C.CLUB_CARD_ROW_Y, 140, C.CLUB_CARD_H),
+  lobbyPlay: R(W / 2 - 150, 132, 300, 50), lobbyStory: R(W / 2 - 150, 190, 300, 44), songLobby: R(642, C.CLUB_CARD_ROW_Y, 140, C.CLUB_CARD_H),
   titlesBack: R(650, 426, 130, 40),
 };
 // 受付メニューのボタン（4列×2段）。タブレットの画面（178,50〜622,386）の中に収める
 const LOBBY_W = 101, LOBBY_GAP = 8, LOBBY_X0 = W / 2 - (4 * LOBBY_W + 3 * LOBBY_GAP) / 2;
-const lobbyRect = (i) => R(LOBBY_X0 + (i % 4) * (LOBBY_W + LOBBY_GAP), 230 + Math.floor(i / 4) * 50, LOBBY_W, 42);
+const lobbyRect = (i) => R(LOBBY_X0 + (i % 4) * (LOBBY_W + LOBBY_GAP), 250 + Math.floor(i / 4) * 50, LOBBY_W, 42);   // 修正(1.7.0): 「ストーリー」を入れたので 230 → 250
 BTN.pvBgm = R(BTN.pv.x, BTN.pv.bottom + 8, BTN.pv.w, 30);
 const SETTING_ITEMS = [
   { key: "speed_mult", label: "ノーツ速度 (1〜10)", min: 1, max: 10 },
@@ -61,7 +62,7 @@ const SETTING_ITEMS = [
   { key: "se_vol", label: "SE音量 (0〜10)", min: 0, max: 10 },
 ];
 const BGM_SCENES = {
-  LOGIN: [C.BGM_LOGIN, 1], LOBBY: [C.BGM_LOGIN, 1], TITLES: [C.BGM_LOGIN, 1], WELCOME: [C.BGM_MENU, 1], SONG_SELECT: [C.BGM_MENU, 1], DIFF_SELECT: [C.BGM_MENU, 1], SETTINGS: [C.BGM_MENU, 1], CAMERA_ADJUST: [C.BGM_CALIB, C.BGM_CALIB_RATE],
+  LOGIN: [C.BGM_LOGIN, 1], LOBBY: [C.BGM_LOGIN, 1], TITLES: [C.BGM_LOGIN, 1], STORY: [C.BGM_LOGIN, 1], WELCOME: [C.BGM_MENU, 1], SONG_SELECT: [C.BGM_MENU, 1], DIFF_SELECT: [C.BGM_MENU, 1], SETTINGS: [C.BGM_MENU, 1], CAMERA_ADJUST: [C.BGM_CALIB, C.BGM_CALIB_RATE],
   HOME: [C.BGM_MENU, 1], RANKING_ASK: [C.BGM_MENU, 1], KINGS: [C.BGM_MENU, 1], CHART_VIEW: [C.BGM_MENU, 1],
   CALIB_INTRO: [C.BGM_CALIB, C.BGM_CALIB_RATE], CALIB_SELECT: [C.BGM_CALIB, C.BGM_CALIB_RATE], CALIBRATION: [C.BGM_CALIB, C.BGM_CALIB_RATE], CALIB_CONFIRM: [C.BGM_CALIB, C.BGM_CALIB_RATE],
   CHECK_DETECTION: [C.BGM_CHECK, C.BGM_CALIB_RATE],
@@ -88,6 +89,7 @@ export async function initClub(app) {
   app.club = { screen: new ScreenSurf(scr.ctx), ts, art, stage, sound, F, transition: new TransitionManager(), welcome: null, laneIcons: new Map(), warmT: 0, bgm: { sc: null } };
   app.preview = { ms: 0, beatAt: -9999, paused: false };
   app.menuSpread = app.newestSpread();
+  try { app.story = await Story.load(app); } catch (e) { console.warn("[ストーリー] 準備でエラー。ストーリーなしで動きます", e); app.story = null; }   // 追加(1.7.0)
 }
 
 // =====================================================
@@ -174,7 +176,7 @@ export const ClubScenes = {
     let sc = this.scene === "TRANSITION" ? this.club.transition.target : this.scene;
     if (sc === "TITLE") return;                                   // タイトルの BGM は TitleScene が鳴らす
     if (sc === "PAUSE_RULE" && (this.ruleReturn === "SONG_SELECT" || this.ruleReturn === "LOBBY")) sc = this.ruleReturn;
-    if (sc === "PLACEMENT") sc = this.placementMode === "play" ? "SONG_SELECT" : "CALIB_INTRO";
+    if (sc === "PLACEMENT") sc = this.placementMode === "play" ? "SONG_SELECT" : this.placementMode === "story" ? "STORY" : "CALIB_INTRO";
     if (BGM_STOP_SCENES.has(sc)) { if (snd.musicName()) { snd.stopMusic(); this.club.ts.bgm_playing = false; } return; }
     const want = BGM_SCENES[sc]; if (!want) return;
     const [name, rate] = want;
@@ -414,7 +416,7 @@ export const ClubScenes = {
     const done = cl.stage.draw_opening(S, t, this.song.title, this.song.diff || "NORMAL", (x) => this.paintPlayFrame(x), !this._off);
     if (this._off) return;
     this.scr.hotspot(0, 0, W, H, () => { this.openingSkip = true; });
-    if (this.loadFailed) { this.loadFailed = false; this.popup("曲の読み込みに失敗しました。通信を確認してください", 3000, "#E74C3C"); this.go(this.tutorial ? "TUTORIAL_INTRO" : "SONG_SELECT", "fade"); return; }
+    if (this.loadFailed) { this.loadFailed = false; this.popup("曲の読み込みに失敗しました。通信を確認してください", 3000, "#E74C3C"); this.go(this.tutorial ? "TUTORIAL_INTRO" : this.isStoryPlay() ? "STORY" : "SONG_SELECT", "fade"); return; }
     if ((done || this.openingSkip) && this.songBuf) {
       if (this.openingSkip && !done) cl.stage.stop_buzzer();
       this.openingSkip = false;
@@ -427,7 +429,7 @@ export const ClubScenes = {
     this.paintPlayFrame(cl.screen);
     if (this._off) return;
     this.scr.hotspot(0, 0, W, H, () => { this.ovationSkip = true; });
-    if (this.sceneT >= C.CLUB_OVATION_SEC || this.ovationSkip) { this.ovationSkip = false; this.go("RESULT", "zoom_out", null, null, (s) => this.renderScene("PLAYING", s)); }
+    if (this.sceneT >= C.CLUB_OVATION_SEC || this.ovationSkip) { this.ovationSkip = false; this.go(this.isStoryPlay() ? "STORY" : "RESULT", "zoom_out", null, null, (s) => this.renderScene("PLAYING", s)); }   // 修正(1.7.0): ストーリーはストーリーの結果へ
   },
   drawPlayBase(S) {
     this.club.stage.draw_back(S);
@@ -456,7 +458,10 @@ export const ClubScenes = {
       S.blit(art.text(F.g_md, "【チュートリアル中】 判定はありません", GOLD), [20, 16]);
       S.blit(art.text(F.g_sm, "お手本に合わせて舌を出してください", GOLD), [22, 48]);
       S.blit(art.text(F.m_sm, "― 開店前のリハーサル ―", PINK), [24, 74]);
-    } else cl.stage.draw_hud(S, this.combo);
+    } else {
+      cl.stage.draw_hud(S, this.combo);
+      if (cl.stage.story) { try { cl.stage.story.draw_overlay(S); } catch (e) { console.warn("[ストーリー] 表示のエラー", e); } }   // 追加(1.7.0): 章の名前と合格ライン
+    }
     const pb = BTN.pause;
     draw.rect(S, [58, 14, 30], pb, 0, 10); draw.rect(S, PINK, pb, 2, 10);
     S.fill([255, 255, 255], [pb.x + 18, pb.y + 15, 8, 30]); S.fill([255, 255, 255], [pb.x + 34, pb.y + 15, 8, 30]);
@@ -524,15 +529,17 @@ export const ClubScenes = {
     S.blit(art.bg("curtain"), [0, 0]);
     S.blit(art.cached("confirm_plate", 0, () => { const p = new Surface(620, 232, { alpha: true }); draw.rect(p, [0, 0, 0, 176], [0, 0, 620, 232], 0, 12); return p; }), [W / 2 - 310, 94]);
     art.text_c(S, F.m_lg, "本当に退店しますか？", [255, 255, 255], W / 2, 130);
-    art.text_c(S, F.g_sm, this.tutorial ? "※チュートリアルの学習は行われません" : "※スコアは保存されません（ここまでの今日のノルマは残ります）", [255, 120, 110], W / 2, 184);
+    const storyTrial = this.isStoryPlay() && this.playCtx.mode === "story" && !["", "final"].includes((this.playCtx.row_fields || {}).story_chapter);   // 追加(1.7.0)
+    art.text_c(S, F.g_sm, this.tutorial ? "※チュートリアルの学習は行われません" : storyTrial ? "※ストーリーでは、中断すると失敗として数えます" : "※スコアは保存されません（ここまでの今日のノルマは残ります）", [255, 120, 110], W / 2, 184);
     this.appBtn(BTN.yes, "YES", [231, 76, 60], [255, 255, 255], () => this.abortPlay());
     this.appBtn(BTN.no, "NO", [96, 84, 96], [255, 255, 255], () => this.setScene("PAUSE"));
   },
   abortPlay() {
     this.audio.stopMusic(); this.audio.paused = false;
-    if (!this.tutorial) this.finishPlayLog(false);
+    const toStory = !this.tutorial && this.isStoryPlay();   // 追加(1.7.0): ストーリーへも知らせる（本番なら失敗として数える）
+    if (!this.tutorial) { this.storyEnd(false); this.finishPlayLog(false); }
     this.tutorial = false;
-    this.go("SONG_SELECT", "zoom_out");
+    this.go(toStory ? "STORY" : "SONG_SELECT", "zoom_out");
   },
   // 黒板（ルール説明）
   draw_PAUSE_RULE() {
@@ -1177,8 +1184,32 @@ export const ClubScenes = {
   // 追加(1.5.20): 受付メニュー（ログインのあと）。受付のタブレットに、今まで曲選択の下にあったボタン集を並べる
   // =====================================================
   // 修正(1.5.21): 称号はサーバーで決める（終わったシーズンの順位）。付ける称号もサーバーに送る
-  myTitles() { return this.sync.myTitles ? this.sync.myTitles() : []; },
-  equippedTitle() { const id = this.sync.equippedTitleId ? this.sync.equippedTitleId() : ""; return id ? this.myTitles().find((t) => t.id === id) || null : null; },
+  // 修正(1.7.0): ストーリーの称号も一緒に（ストーリーの称号は、この端末のセーブの方を使う）
+  myTitles() {
+    const local = this.story ? this.story.titles() : [], ids = new Set(local.map((t) => t.id));
+    return (this.sync.myTitles ? this.sync.myTitles() : []).filter((t) => !ids.has(t.id)).concat(local);
+  },
+  equippedTitleId() { const sid = this.story ? this.story.equipped_title_id() : ""; return sid || (this.sync.equippedTitleId ? this.sync.equippedTitleId() : ""); },
+  equippedTitle() { const id = this.equippedTitleId(); return id ? this.myTitles().find((t) => t.id === id) || null : null; },
+  // 称号を付ける（"" で外す）。ストーリーの称号も受け口へ送る（ランキングの名前の横に出る）
+  equipTitle(tid) {
+    const isStory = String(tid || "").startsWith("story_");
+    if (this.story) this.story.equip_title(isStory ? tid : "");
+    this.sync.setTitle(tid || "");
+  },
+  // 追加(1.7.0): ストーリーの入口へ
+  async openStory() {
+    if (!this.story || this._storyOpening) return;
+    this._storyOpening = true;
+    try { if (await this.story.open()) this.go("STORY", "fade"); else this.popup("ストーリーを読み込めませんでした", 2500, "#E74C3C"); }
+    finally { this._storyOpening = false; }
+  },
+  draw_STORY(dt) {
+    const S = this.club.screen;
+    if (!this.story) { this.go("LOBBY", "fade"); return; }
+    if (!this._off) { this.sync.refresh(); this.story.update(dt || 0); }
+    this.story.draw(S);
+  },
   draw_LOBBY() {
     const S = this.club.screen, art = this.club.art, F = this.club.F, sr = art.login_screen_rect();
     if (!this._off) { this.sync.refresh(); if (this.sync.needsChoice()) { this.goRankAsk("first"); return; } }
@@ -1189,6 +1220,10 @@ export const ClubScenes = {
     if (tt) { const tw = art.ticketWidth(tt, "m"); art.ticket(S, Math.round(W / 2 - tw / 2), Number(tt.season) === 2 ? sr.y + 48 : sr.y + 54, tt, "m"); }
     else art.text_c(S, F.m_sm, "称号：なし", [180, 170, 178], W / 2, sr.y + 60);
     this.appBtn(BTN.lobbyPlay, "プレイする", C.CLUB_COL_PINK_DEEP, [40, 8, 20], () => { this.rankView = false; this.menuSpread = this.newestSpread(); this.startWelcome(); }, F.m_lg);
+    if (this.story) {   // 追加(1.7.0): ストーリー（「プレイする」の下）
+      if (!this._off && this.user) this.story.ensure_user(this.user.id);
+      this.appBtn(BTN.lobbyStory, "ストーリー", C.CLUB_COL_GOLD, [40, 8, 20], () => this.openStory(), F.m_md);
+    }
     const items = [
       ["設定", () => { this.settingsBackup = { ...this.config }; this.go("SETTINGS", "pan_up"); }],
       ["ご案内", () => { this.ruleReturn = "LOBBY"; this.go("PAUSE_RULE", "pan_left"); }],
@@ -1212,18 +1247,19 @@ export const ClubScenes = {
     if (!this._off) sy.refresh();
     S.blit(art.bg("tablet"), [0, 0]);
     art.text_c(S, F.m_lg, "称号の付け替え", PINK, W / 2, 22);
-    art.text_c(S, F.m_xs, "シーズン終了時（水曜 4:00）、曲・難易度ごととランキング王で 1位＝金・2位＝銀・3位＝銅・遊んだ人＝茶", [226, 214, 220], W / 2, 64);
-    const list = this.myTitles(), cur = sy.equippedTitleId ? sy.equippedTitleId() : "";
+    art.text_c(S, F.m_xs, "週間ランキング：1位＝金・2位＝銀・3位＝銅・遊んだ人＝茶　ストーリー：章をクリア＝ピンク", [226, 214, 220], W / 2, 64);
+    const list = this.myTitles(), cur = this.equippedTitleId();
     // 称号を付けない
     const nr = R(W / 2 - 340, 92, 170, 34), non = !cur;
     draw.rect(S, non ? [92, 70, 20] : [30, 8, 18], nr, 0, 8); draw.rect(S, non ? GOLD : [150, 110, 130], nr, non ? 3 : 2, 8);
     art.text_c(S, F.m_sm, "称号を付けない", non ? GOLD : [226, 214, 220], nr.centerx, nr.y + 8);
-    this.tap(nr, () => { if (cur) { sy.setTitle(""); this.popup("称号を外しました", 1800, "#F1C40F"); } });
+    this.tap(nr, () => { if (cur) { this.equipTitle(""); this.popup("称号を外しました", 1800, "#F1C40F"); } });
     S.blit(art.text(F.m_sm, `持っている称号：${list.length}枚`, [255, 255, 255]), [W / 2 - 150, 100]);
     let msg = null;
-    if (!sy.enabled) msg = "通信の設定がありません";
+    if (list.length) { /* 持っている称号を並べる */ }
+    else if (!sy.enabled) msg = "通信の設定がありません";
     else if (!sy.titles) msg = sy.online === false ? "読み込めませんでした" : "読み込み中…";
-    else if (!list.length) msg = "まだ称号はありません。週間ランキングで遊ぶと、シーズンの終わりに称号がもらえます";
+    else msg = "まだ称号はありません。週間ランキングやストーリーで手に入ります";
     if (msg) art.text_c(S, F.m_sm, msg, GOLD, W / 2, 200);
     const per = 6, pages = Math.max(1, Math.ceil(list.length / per)), page = Math.min(this.titlePage || 0, pages - 1);
     list.slice(page * per, page * per + per).forEach((t, i) => {
@@ -1232,7 +1268,7 @@ export const ClubScenes = {
       else if (this.hov(r)) draw.rect(S, [232, 176, 192], r, 2, 8);
       art.ticket(S, x, y, t, "l", 330);
       if (on) { const b = R(r.right - 58, r.y - 10, 58, 20); draw.rect(S, [204, 36, 52], b, 0, 5); art.text_c(S, F.g_xs, "使用中", [255, 255, 255], b.centerx, b.y + 2); }
-      this.tap(r, () => { if (t.id !== cur) { sy.setTitle(t.id); this.popup(`称号「${t.name}」を付けました`, 1800, "#F1C40F"); } });
+      this.tap(r, () => { if (t.id !== cur) { this.equipTitle(t.id); this.popup(`称号「${t.name}」を付けました`, 1800, "#F1C40F"); } });
     });
     if (pages > 1) {
       art.text_c(S, F.m_sm, `${page + 1} / ${pages}`, CREAM, W / 2, 372);
@@ -1246,10 +1282,17 @@ export const ClubScenes = {
 
 // プレイの流れ（開演 → プレイ → 終演）。app.js の startSong / drawGame の代わり
 export const ClubPlay = {
-  async startSong(song, tutorial) {
+  // 修正(1.7.0): ctx はプレイの設定（ストーリーのとき）。無ければふつうのプレイ
+  //   ストーリーのときは、会場の絵（layer）、開演の一言（opening_sub）、記録に足す項目（row_fields）、
+  //   曲が始まった瞬間（on_start）・終わった／中断した瞬間（on_end）にストーリーへ知らせる関数が入る
+  async startSong(song, tutorial, ctx = null) {
     this.audio.unlock();
     this.song = song; this.tutorial = tutorial; this.songBuf = null; this.loadFailed = false; this.openingSkip = false; this.cheerPlayed = false;
+    this.playCtx = !tutorial && ctx ? ctx : { mode: "free" };
+    this.storyPending = null;
     this.club.stage.reset(tutorial);
+    this.club.stage.story = this.playCtx.layer || null;
+    this.club.stage.opening_sub = this.playCtx.opening_sub || "";
     this.club.sound.stopMusic();
     this.go("OPENING", "fade");
     try {
@@ -1265,10 +1308,42 @@ export const ClubPlay = {
     this.feedback = { text: "", until: 0, x: 400 };
     this.lastElapsed = 0; this.normaThisPlay = { up: 0, down: 0, left: 0, right: 0, front: 0 }; this.justCleared = false;
     if (this.tutorial) { this.tutorialData = { up: [], down: [], left: [], right: [], front: [] }; this.lastTutorialFeatId = -1; }
-    else this.beginPlayLog();
+    else {
+      this.beginPlayLog();
+      // 追加(1.7.0): モード・章・挑戦回数・成否（ふつうのプレイは free と空欄）。ストーリーの本番は、ここで年齢と挑戦回数を進めて保存する
+      const ctx = this.playCtx || { mode: "free" };
+      if (this.play) Object.assign(this.play, { mode: ctx.mode || "free", story_chapter: "", story_attempt: "", story_result: "" }, ctx.row_fields || {});
+      if (ctx.on_start) {
+        try { const rf = ctx.on_start(); if (rf && Object.keys(rf).length) { ctx.row_fields = rf; if (this.play) Object.assign(this.play, rf); } }
+        catch (e) { console.warn("[ストーリー] 挑戦の開始を記録できませんでした", e); }
+      }
+    }
     this.audio.setVolumes(this.config.bgm_vol, this.config.se_vol);
     this.audio.playBuffer(this.songBuf, 0);
     this.setScene("PLAYING");
+  },
+  // 追加(1.7.0): ストーリーのプレイか
+  isStoryPlay() { return !!(this.playCtx && this.playCtx.mode && this.playCtx.mode !== "free"); },
+  // 追加(1.7.0): ストーリーへ得点を返し（合否と年齢の処理はストーリー側。得点は変えない）、返ってきた項目を記録に足す
+  storyEnd(completed) {
+    const ctx = this.playCtx, fn = ctx && ctx.on_end; if (!fn) return;
+    ctx.on_end = null;
+    let extra = null;
+    try { extra = fn(Math.min(1000000, Math.trunc(this.score)), completed); } catch (e) { console.warn("[ストーリー] 結果を受け取れませんでした", e); }
+    if (extra && this.play) Object.assign(this.play, extra);
+  },
+  // 追加(1.7.0): ストーリーから：曲名・難易度・会場の設定を受け取って、置き方の確認 → 開演へ。遊べない曲なら false
+  storySongOk(title, diff) {
+    const song = this.songs.find((sg) => sg.title === title);
+    return !!(song && song.enabled && this.diffEnabled[diff] && ((song.beatmaps && song.beatmaps[diff]) || (diff === "NORMAL" && song.beatmap)));
+  },
+  storyStartPlay(title, diff, ctx) {
+    if (!this.storySongOk(title, diff)) return false;
+    const song = this.songs.find((sg) => sg.title === title);
+    this.storyPending = { song: { ...song, diff }, ctx };
+    this.placementMode = "story";
+    this.go("PLACEMENT", "fade");
+    return true;
   },
   drawGame(countdown) {
     const cl = this.club, S = cl.screen, stage = cl.stage, e = this.engine, st = e.state;
@@ -1281,10 +1356,11 @@ export const ClubPlay = {
       this.audio.stopMusic();
       if (this.tutorial) { this.finishTutorial(); return; }
       this.score = Math.min(1000000, Math.trunc(this.score));
+      this.storyEnd(true);   // 追加(1.7.0): ストーリーへ得点を返す（成否などを記録に足してから送る）
       this.finishPlayLog(true);
       this.updateRecord(this.score);
       if (C.CLUB_OVATION_SEC > 0) { stage.start_ovation(); if (C.CLUB_CHEER_AT === "ovation") { stage.play_cheer(this.score); this.cheerPlayed = true; } this.setScene("OVATION"); }
-      else this.go("RESULT", "zoom_out", null, null, (s) => this.renderScene("PLAYING", s));
+      else this.go(this.isStoryPlay() ? "STORY" : "RESULT", "zoom_out", null, null, (s) => this.renderScene("PLAYING", s));
       return;
     }
         if (!countdown) { stage.update(this.frameDt, this.score, this.combo, now < this.feedback.until && this.feedback.text.includes("MAX")); stage.show.beat(elapsed, this.beatmap, this.config.offset * 10); }

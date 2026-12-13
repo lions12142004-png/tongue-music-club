@@ -40,12 +40,14 @@ const TICKET_COL = {
   silver: { fill: [207, 211, 218], edge: [107, 113, 124], ink: [44, 48, 56] },
   bronze: { fill: [217, 154, 108], edge: [122, 66, 32], ink: [62, 30, 8] },
   brown: { fill: [160, 126, 94], edge: [78, 52, 32], ink: [42, 26, 12] },
+  story: { fill: [240, 130, 170], edge: [150, 30, 72], ink: [70, 6, 28] },   // 追加(1.7.0): ストーリーの称号（ピンク）
 };
 // 追加(1.5.26): 金・銀・銅の金属のグラデーション（上が明るく、真ん中に少し暗い帯、下でまた光る）
 const GLOSS = {
   gold: [[0, "#fff6c2"], [0.28, "#f4d260"], [0.52, "#d9a92e"], [0.7, "#f8dc72"], [1, "#a8780f"]],
   silver: [[0, "#ffffff"], [0.28, "#e3e7ee"], [0.52, "#a9afba"], [0.7, "#eef1f6"], [1, "#7c828d"]],
   bronze: [[0, "#ffe0c6"], [0.28, "#e6a774"], [0.52, "#b56a3a"], [0.7, "#eeb487"], [1, "#7e4421"]],
+  story: [[0, "#ffe2ee"], [0.28, "#f696be"], [0.52, "#d6467c"], [0.7, "#faaacc"], [1, "#961e48"]],   // 追加(1.7.0)
 };
 // 追加(1.6.5): season2（ハンバーガー）のバンズの色
 const BURGER_BUN = {
@@ -54,7 +56,7 @@ const BURGER_BUN = {
   bronze: { stops: [[0, "#ffe3cc"], [0.3, "#eaa877"], [0.6, "#b4683a"], [0.8, "#efb68a"], [1, "#77401f"]], edge: "#6a3818", seed: "#fff2e4", ink: "#341806" },
   brown: { stops: [[0, "#f3cf96"], [0.4, "#d99a52"], [1, "#9a6230"]], edge: "#6a4220", seed: "#fbeed6", ink: "#2e1a08" },
 };
-const TICKET_JA = { gold: "1位", silver: "2位", bronze: "3位", brown: "参加賞" };
+const TICKET_JA = { gold: "1位", silver: "2位", bronze: "3位", brown: "参加賞", story: "ストーリー" };
 const DIFF_JA_T = { EASY: "かんたん", NORMAL: "ふつう", HARD: "むずかしい" };
 // 半券に入れる曲名（長い曲名は短くする）
 const SONG_SHORT = { "エリーゼのために": "エリーゼ", "トルコ行進曲": "トルコ行進曲", "運命": "運命", "アイネ・クライネ・ナハトムジーク": "アイネクライネ", "交響曲第25番 ト短調 K.183": "交響曲第25番" };
@@ -167,7 +169,8 @@ export class ClubArt {
     const md = (d) => { const p = String(d || "").split("-"); return p.length === 3 ? `${Number(p[1])}/${Number(p[2])}` : ""; };
     // 修正(1.5.24): 半券は「順位／曲名／難易度／期間」。ランキング王は「順位／ランキング王／期間」
     const span = t.start ? `${md(t.start)}〜${md(t.end)}` : `〜${md(t.end)}`;
-    const stub = L ? (t.kind === "king" ? [TICKET_JA[t.tier], "ランキング王", span] : [TICKET_JA[t.tier], songShort(t.song), DIFF_JA_T[t.difficulty] || t.difficulty || "", span]) : M ? [`S${t.season}`] : [];
+    let stub = L ? (t.kind === "king" ? [TICKET_JA[t.tier], "ランキング王", span] : [TICKET_JA[t.tier], songShort(t.song), DIFF_JA_T[t.difficulty] || t.difficulty || "", span]) : M ? [`S${t.season}`] : [];
+    if (t.kind === "story" || t.tier === "story") stub = L ? ["ストーリー", t.label || `第${t.chapter || ""}章`, `第${t.lap || 1}期`] : M ? ["物語"] : [];   // 追加(1.7.0)
     const fSt = L && stub.length > 3 ? this._tfont(11) : fS, lh = fSt.sizePx + (L && stub.length > 3 ? 1 : 2);
     stub.forEach((line, i) => {
       const maxW = stubW - r * 2 - 6, f2 = fSt.size(line)[0] > maxW ? this._tfont(Math.max(9, fSt.sizePx - 2)) : fSt;   // 入らなければ字を小さく

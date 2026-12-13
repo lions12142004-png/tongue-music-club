@@ -25,6 +25,8 @@ export class StageShow {
   constructor(ts, art) {
     this.ts = ts; this.art = art; this.ok = true; this.ready = false;
     this._sheets = new Map(); this._msgs = new Map(); this.sign_tube = null; this.sign_glows = []; this.sign_pos = [0, 0];
+    this.tmc = true;        // 追加(1.7.0): false のとき（ストーリーの店の外の会場）は、キャンドルと看板を描かない
+    this.messages = null;   // 追加(1.7.0): ストーリーの一言（null なら STAGE_LEVEL_MESSAGES）
     this.reset(false);
   }
   static level_of(score) { let lv = 1; C.STAGE_LEVEL_SCORES.forEach((s, i) => { if (score >= s) lv = i + 1; }); return Math.max(1, Math.min(C.STAGE_LEVEL_SCORES.length, lv)); }
@@ -197,12 +199,12 @@ export class StageShow {
   draw(screen) {
     if (!this.ok || !this.ready) return;
     const t = this.t, lv = this.level, since = this.since;
-    if (lv >= 5 && this.sign_tube && since[5] !== undefined) {
+    if (lv >= 5 && this.tmc && this.sign_tube && since[5] !== undefined) {
       const k = Math.min(1, (t - since[5]) / Math.max(0.05, C.STAGE_SIGN_ON_SEC)), q = Math.trunc(k * this.sign_glows.length);
       if (q > 0) screen.blit(this.sign_glows[q - 1], [this.sign_pos[0] - this.sign_pad, this.sign_pos[1] - this.sign_pad], null, "add");
       screen.blit(this.sign_tube, this.sign_pos, null, null, k);
     }
-    if (lv >= 2 && since[2] !== undefined) {
+    if (lv >= 2 && this.tmc && since[2] !== undefined) {
       for (const [cx, cy, key] of this.candles.slice(0, Math.trunc((t - since[2]) / Math.max(0.05, C.STAGE_CANDLE_GAP)) + 1)) {
         const g = this._candle_img.get(key); screen.blit(g, [cx - Math.floor(g.w / 2), cy - Math.floor(g.h / 2)], null, "add");
       }
@@ -264,7 +266,7 @@ export class StageShow {
   }
   draw_message(screen) {
     if (!this.ok || this.msg_t >= C.STAGE_MSG_SEC || this.msg_level < 2) return;
-    const text = C.STAGE_LEVEL_MESSAGES[this.msg_level - 1] || ""; if (!text) return;
+    const text = (this.messages || C.STAGE_LEVEL_MESSAGES)[this.msg_level - 1] || ""; if (!text) return;   // 修正(1.7.0): ストーリーのときは章ごとの一言
     let img = this._msgs.get(text);
     if (!img) {
       const font = this.art.F.m_md, label = font.render(text, true, this.msg_level >= C.STAGE_LEVEL_SCORES.length ? C.CLUB_FX_COL_GOLD : C.CLUB_COL_CREAM);
@@ -287,6 +289,8 @@ export class PlayStage {
     this.ts = ts; this.art = art; this.snd = sound;
     this._fonts = new Map(); this._tc = new Map(); this._glow = new Map(); this._polys = new Map(); this._pops_img = new Map();
     this.show = new StageShow(ts, art); this.bg = null; this.crowd = null; this.per_step = C.CLUB_AUDIENCE_STEP_COUNT;
+    this.story = null;        // 追加(1.7.0): ストーリーの会場（story_stage.js の StoryStage）。null なら今まで通りの店内
+    this.opening_sub = "";    // 追加(1.7.0): 開演の幕に、曲名の下に出す一言（章の名前など）
     this.reset(false);
   }
   ensure() {
@@ -383,7 +387,14 @@ export class PlayStage {
     this.ensure();
     dt = Math.max(0, Math.min(dt, 0.1)); this.t += dt;
     if (this.ovation_on) this.ovation_k = Math.min(1, this.ovation_k + dt / 0.6);
-    if (!this.tutorial && this.crowd) { this.crowd.update_score(dt, score, isMax); this.crowd.update_fx(dt); }
+    if (!this.tutorial && this.crowd) {
+      let done = false;
+      if (this.story) {   // 追加(1.7.0): 会場ごとの観客の数・種類
+        try { this.story.update(dt, score, isMax, this); done = true; } catch (e) { console.warn("[ストーリー] 観客の更新でエラー。いつもの店内に戻します", e); this.story = null; }
+      }
+      if (!done) this.crowd.update_score(dt, score, isMax);
+      this.crowd.update_fx(dt);
+    }
     const target = Math.min(1000000, Math.trunc(score));
     if (target !== this.score_to) { if (target - this.score_to >= C.CLUB_SCORE_POP_MIN) this.pop_t = 0; this.score_from = this.disp; this.score_to = target; this.roll_t = 0; }
     this.roll_t += dt; this.pop_t += dt;
@@ -440,7 +451,14 @@ export class PlayStage {
   }
   draw_back(screen) {
     this.ensure();
-    if (this.tutorial || !this.crowd || !this.crowd.ok) screen.blit(this.bg_empty, [0, 0]);
+    this.show.tmc = !this.story || this.story.is_tmc;   // 追加(1.7.0)
+    this.show.messages = this.story ? this.story.messages : null;
+    let drawn = false;
+    if (this.story && !this.tutorial) {   // 追加(1.7.0): ストーリーの会場（背景・観客・照明の色）
+      try { this.story.draw_back(screen, this); drawn = true; } catch (e) { console.warn("[ストーリー] 会場を描けなかったため、いつもの店内に戻します", e); this.story = null; this.show.tmc = true; }
+    }
+    if (drawn) { /* 描いた */ }
+    else if (this.tutorial || !this.crowd || !this.crowd.ok) screen.blit(this.bg_empty, [0, 0]);
     else this.crowd.draw_scene(screen, this.bg, this.shade, this.shade_pos);
     try { this.show.draw(screen); } catch (e) { if (this.show.ok) console.warn("[ステージ演出] 描画でエラー", e); this.show.ok = false; }
   }
@@ -573,6 +591,7 @@ export class PlayStage {
       const F = art.F, font = F.m_xl.size(title)[0] <= W - 80 ? F.m_xl : F.m_lg;
       const rows = [[this._txt(font, title, [255, 244, 232]), Math.floor(H / 2) - 70], [this._txt(this.gfont(30), diff, C.CLUB_FX_COL_GOLD), Math.floor(H / 2) - 4]];
       if (this.tutorial) rows.push([this._txt(F.m_md, "― 開店前のリハーサル ―", C.CLUB_COL_PINK), Math.floor(H / 2) + 44]);
+      else if (this.opening_sub) rows.push([this._txt(F.m_md.size(this.opening_sub)[0] <= W - 80 ? F.m_md : F.m_sm, this.opening_sub, C.CLUB_COL_PINK), Math.floor(H / 2) + 44]);   // 追加(1.7.0): ストーリーの章の名前など
       for (const [img, ty] of rows) screen.blit(img, [Math.floor(W / 2) - Math.floor(img.w / 2), ty + y], null, null, a);
     }
     return t >= C.CLUB_OPEN_T_END;

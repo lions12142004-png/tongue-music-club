@@ -31,6 +31,7 @@ export class Sync {
     this.busy = false;   // true の間（プレイ中・測定中）は通信しない
     this.lastTodayReq = 0; this.lastRankReq = 0; this.lastHistReq = 0; this.lastProfReq = 0; this.lastTitleReq = 0;
     this.titles = null;   // 追加(1.5.21): 持っている称号 {titles: [...], equipped, season, start, end}
+    this.story = null; this.lastStoryReq = 0;   // 追加(1.7.0): ストーリーのセーブ（サーバーの値）{user_id, state}
     if (this.enabled) {
       setInterval(() => this.tick(), 30000);
       window.addEventListener("online", () => { this.online = null; this.flush(); this.refresh(true); });
@@ -45,6 +46,7 @@ export class Sync {
     this.ranking = await dbGet("rankingcache");
     this.profile = await dbGet("profilecache:" + uid);
     this.titles = await dbGet("titlescache:" + uid);
+    this.story = await dbGet("storycache:" + uid);
     this.recent = []; this.profileFresh = false;
     this.refresh(true);
     this.flush();
@@ -69,6 +71,15 @@ export class Sync {
   }
   // 追加(1.5.21): 付ける称号（'' ＝ 外す）。サーバーが持っている称号か確かめてから反映する
   setTitle(id) { return this.add({ type: "title", user_id: this.uid, title_id: id || "", at: this.nowStr() }); }
+  // 追加(1.7.0): ストーリーのセーブ。送信待ちには、その人の最新の1つだけを残す（受け口は挑戦回数が多いほうを残す）
+  storySave(uid, state) {
+    if (uid !== this.uid) return null;
+    this.queue = this.queue.filter((ev) => !(ev.type === "story" && ev.user_id === uid));
+    this.story = { user_id: uid, state };
+    dbSet("storycache:" + uid, this.story).catch(() => {});
+    return this.add({ type: "story", user_id: uid, state, at: this.nowStr() });
+  }
+  storyLoad(uid) { return this.story && this.story.user_id === uid ? this.story.state || null : null; }
   myTitles() { return this.titles && this.titles.user_id === this.uid ? this.titles.titles || [] : []; }
   equippedTitleId() {
     const q = this.queue.filter((ev) => ev.type === "title" && ev.user_id === this.uid);
@@ -184,7 +195,7 @@ export class Sync {
       await dbSet("queue:" + this.uid, this.queue).catch(() => {});
       if (acc.size) { this.fetchToday(); this.fetchHistory(); }
       if (batch.some((ev) => (ev.type === "play" || ev.type === "profile" || ev.type === "title") && acc.has(ev.event_id))) this.fetchRanking();
-      if (batch.some((ev) => ev.type === "title")) this.fetchTitles();
+      if (batch.some((ev) => ev.type === "title" || ev.type === "story")) this.fetchTitles();   // 修正(1.7.0): ストーリーの称号もここに入る
       if (batch.some((ev) => ev.type === "profile" && acc.has(ev.event_id))) this.fetchProfile();
       const badName = (res.rejected || []).find((r) => r.error === "name");
       if (badName) this.lastError = "name";
@@ -226,6 +237,17 @@ export class Sync {
       else if (r.error === "action" && uid === this.uid) this.titles = { user_id: uid, titles: [], equipped: "" };   // Apps Script がまだ古い
     } catch {}
   }
+  // 追加(1.7.0): ストーリーのセーブ（ほかの端末で進めた続き）。送る前のセーブがあれば、そちらの方が新しいので読まない
+  async fetchStory() {
+    if (!this.enabled || this.busy || !this.uid) return;
+    const uid = this.uid;
+    if (this.queue.some((e) => e.type === "story" && e.user_id === uid)) return;
+    try {
+      const r = await this.req("GET", { action: "story", key: this.key, user_id: uid });
+      if (uid !== this.uid || this.queue.some((e) => e.type === "story" && e.user_id === uid)) return;
+      if (r.ok) { this.story = { user_id: uid, state: r.state || null }; dbSet("storycache:" + uid, this.story).catch(() => {}); }
+    } catch {}
+  }
   async fetchRanking() {
     if (!this.enabled || this.busy) return;
     try {
@@ -242,6 +264,7 @@ export class Sync {
     if (force || now - this.lastHistReq > 60000) { this.lastHistReq = now; this.fetchHistory(); }
     if (force || now - this.lastProfReq > 60000) { this.lastProfReq = now; this.fetchProfile(); }
     if (force || now - this.lastTitleReq > 60000) { this.lastTitleReq = now; this.fetchTitles(); }
+    if (force || now - this.lastStoryReq > 60000) { this.lastStoryReq = now; this.fetchStory(); }
   }
   tick() { this.flush(); }
 }

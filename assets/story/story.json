@@ -1,0 +1,983 @@
+{
+ "_説明": "ストーリーモードの設定。名前・セリフ・章の中身はここだけを書き換えればよい（コードは触らなくてよい）。セリフの中の {player} {band} {guitar} {bass} {drums} {keyboard} {master} {scout} {office} {show} {club} {city} {city_en} {age} は、表示するときに names の名前などに置き換わる",
+ "names": {
+  "band": "Tongue Finger's",
+  "club": "Tongue Music Club",
+  "guitar": "シュン",
+  "bass": "タイガ",
+  "drums": "アオイ",
+  "keyboard": "ヒナタ",
+  "master": "マスター",
+  "scout": "オイシゲ",
+  "office": "タング・ミュージック",
+  "show": "ミュージック・ミッション",
+  "player_fallback": "ボーカル"
+ },
+ "_characters_説明": "立ち絵。mouth は丸い赤い口に入れる文字（コードで描くときに使う。images の画像を差し替えたときはその画像のまま）",
+ "characters": {
+  "guitar": {
+   "mouth": "ギ",
+   "name": "{guitar}",
+   "images": {
+    "normal": "characters/guitar_normal.png",
+    "smile": "characters/guitar_smile.png",
+    "surprise": "characters/guitar_surprise.png"
+   }
+  },
+  "bass": {
+   "mouth": "ベ",
+   "name": "{bass}",
+   "images": {
+    "normal": "characters/bass_normal.png",
+    "smile": "characters/bass_smile.png",
+    "surprise": "characters/bass_surprise.png"
+   }
+  },
+  "drums": {
+   "mouth": "ド",
+   "name": "{drums}",
+   "images": {
+    "normal": "characters/drums_normal.png",
+    "smile": "characters/drums_smile.png",
+    "surprise": "characters/drums_surprise.png"
+   }
+  },
+  "keyboard": {
+   "mouth": "キ",
+   "name": "{keyboard}",
+   "images": {
+    "normal": "characters/keyboard_normal.png",
+    "smile": "characters/keyboard_smile.png",
+    "surprise": "characters/keyboard_surprise.png"
+   }
+  },
+  "master": {
+   "mouth": "マ",
+   "name": "{master}",
+   "images": {
+    "normal": "characters/master_normal.png",
+    "smile": "characters/master_smile.png",
+    "surprise": "characters/master_surprise.png"
+   }
+  },
+  "scout": {
+   "mouth": "ス",
+   "name": "{scout}",
+   "images": {
+    "normal": "characters/scout_normal.png",
+    "smile": "characters/scout_smile.png",
+    "surprise": "characters/scout_surprise.png"
+   }
+  },
+  "shadow": {
+   "name": "",
+   "images": {
+    "normal": "characters/shadow.png"
+   }
+  }
+ },
+ "age": {
+  "start": 20,
+  "per_try": 2,
+  "max_tries": 10
+ },
+ "_rank_from_star_説明": "ランクと⭐（伝票の「本日のステージ」）の段階の対応。点数の基準は本体の STAGE_LEVEL_SCORES をそのまま使う（⭐3=40万点 など）",
+ "rank_from_star": {
+  "C": 3,
+  "B": 4,
+  "A": 5,
+  "S": 6
+ },
+ "_songs_説明": "曲の番号 → 本体の曲名（SONGS の title と同じ文字にする）",
+ "songs": {
+  "1": "エリーゼのために",
+  "2": "運命",
+  "3": "トルコ行進曲",
+  "4": "アイネ・クライネ・ナハトムジーク",
+  "5": "交響曲第25番 ト短調 K.183",
+  "6": "ハレルヤ",
+  "7": "メヌエット",
+  "8": "エンターテイナー"
+ },
+ "difficulty_label": {
+  "EASY": "やさしい",
+  "NORMAL": "ふつう",
+  "HARD": "むずかしい"
+ },
+ "_audience_size_説明": "観客の最大数（少・中・多・最多）の人数。people＝黒い人影、dots＝ペンライトや光の粒、mirror＝鏡に映る影。章の stage に max_n を書くと、その章だけ人数を数字で決められる",
+ "audience_size": {
+  "people": {
+   "少": 40,
+   "中": 110,
+   "多": 200,
+   "最多": 200
+  },
+  "dots": {
+   "少": 40,
+   "中": 90,
+   "多": 170,
+   "最多": 260
+  },
+  "mirror": {
+   "少": 8,
+   "中": 8,
+   "多": 8,
+   "最多": 8
+  }
+ },
+ "_comments_説明": "プレイ中、得点で照明の段階が上がった瞬間に出る一言（20万点・40万点・60万点・80万点・90万点の順に5つ）。章ごとの comments、終章は final の comments、リハーサルは rehearsal_comments。書かなければ、ふつうのプレイと同じ一言",
+ "rehearsal_comments": [
+  "声がよく出ている",
+  "いい調子！",
+  "本番もこの調子で！",
+  "{band}、仕上がってきた！",
+  "これなら本番も間違いなし！"
+ ],
+ "chapters": [
+  {
+   "no": 1,
+   "title": "TMCの常連に認められる",
+   "difficulty": "EASY",
+   "songs": [
+    1,
+    2,
+    3
+   ],
+   "pass": "C",
+   "stage": {
+    "bg": "tmc",
+    "audience": "people",
+    "max": "少",
+    "light": "darkred",
+    "extras": []
+   },
+   "comments": [
+    "常連さんが顔を上げた",
+    "グラスを置いて聴き入っている",
+    "常連さんが立ち上がった！",
+    "お客さんが集まってきた！",
+    "とんでもないルーキーが現れたぞ！"
+   ],
+   "intro": [
+    {
+     "who": "guitar",
+     "face": "normal",
+     "text": "なんだこの汚いジャズ喫茶は。客が少なすぎるだろ。やる意味あんのかよ"
+    },
+    {
+     "who": "keyboard",
+     "face": "surprise",
+     "text": "ちょっと！その言い方はないでしょ！TMCはTongue Musicianの登竜門なのよ！"
+    },
+    {
+     "who": "drums",
+     "face": "smile",
+     "text": "俺たちの夢は世界を飛び回るTongue Star！まずはTMCの常連に認められないと！"
+    },
+    {
+     "who": "bass",
+     "face": "normal",
+     "text": "僕は客が何人でも最高のTongue Musicを届けるだけだけどね。"
+    },
+    {
+     "who": "master",
+     "face": "normal",
+     "text": "TMCの客は、耳が肥えてる。まぁ。がんばりなさい。"
+    }
+   ],
+   "success": [
+    {
+     "who": "shadow",
+     "name": "常連",
+     "text": "…悪くないね。"
+    },
+    {
+     "who": "master",
+     "face": "smile",
+     "text": "次も来な。席は空けておく。"
+    }
+   ],
+   "fail": [
+    {
+     "who": "master",
+     "face": "normal",
+     "text": "うちの客は正直だ。{player}、また来な。"
+    }
+   ]
+  },
+  {
+   "no": 2,
+   "title": "スカウトの前で歌う",
+   "difficulty": "EASY",
+   "songs": [
+    4,
+    5,
+    6
+   ],
+   "pass": "B",
+   "stage": {
+    "bg": "tmc",
+    "audience": "people",
+    "max": "少",
+    "light": "darkred",
+    "extras": [
+     "scout"
+    ]
+   },
+   "comments": [
+    "奥の席の人がこっちを見ている",
+    "スーツの人がメモを取り出した",
+    "スーツの人がサングラスを外した！",
+    "スーツの人が名刺を準備している！",
+    "これはスカウト間違いなし！"
+   ],
+   "intro": [
+    {
+     "who": "keyboard",
+     "face": "surprise",
+     "text": "ねえ、奥の席のスーツの人…ずっとこっち見てない？"
+    },
+    {
+     "who": "drums",
+     "face": "normal",
+     "text": "スカウトだったりして？そんなわけないか。"
+    }
+   ],
+   "success": [
+    {
+     "who": "scout",
+     "face": "smile",
+     "text": "{office}の{scout}です。うちの練習生になりませんか。"
+    },
+    {
+     "who": "keyboard",
+     "face": "surprise",
+     "text": "…それって、{office}と契約するってこと！？"
+    },
+    {
+     "who": "guitar",
+     "face": "surprise",
+     "text": "おい、まじかよ。"
+    },
+    {
+     "who": "bass",
+     "face": "normal",
+     "text": "{office}と契約？僕はどの環境でも最高のTongue Musicを届けるだけだけどね。"
+    }
+   ],
+   "fail": [
+    {
+     "who": "scout",
+     "face": "normal",
+     "text": "…また来ます",
+     "note": "（席を立つ）"
+    }
+   ]
+  },
+  {
+   "no": 3,
+   "title": "プロ契約オーディション",
+   "difficulty": "NORMAL",
+   "songs": [
+    2,
+    4,
+    6
+   ],
+   "pass": "B",
+   "stage": {
+    "bg": "audition",
+    "audience": "none",
+    "max": "少",
+    "light": "spot",
+    "extras": [
+     "judges"
+    ]
+   },
+   "comments": [
+    "審査員が顔を上げた",
+    "社長が顔を上げた",
+    "審査員がささやき合っている",
+    "社長が契約書を取り出した！",
+    "これはデビュー間違いなし！"
+   ],
+   "intro": [
+    {
+     "who": "scout",
+     "face": "normal",
+     "text": "練習生として、初めての大きな審査だ。"
+    },
+    {
+     "who": "scout",
+     "face": "normal",
+     "text": "今日は社長も見ている。この1曲で決まる。"
+    },
+    {
+     "who": "keyboard",
+     "face": "surprise",
+     "text": "やばい…手、震えてきた。"
+    },
+    {
+     "who": "bass",
+     "face": "surprise",
+     "text": "社長がみてる？僕はどの環境でも最高のTongue Musicを届けるだけだけどね。",
+     "note": "（汗をかいている、強がっている）"
+    }
+   ],
+   "success": [
+    {
+     "who": "shadow",
+     "name": "社長",
+     "text": "契約しよう。君たちはもうプロだ。"
+    },
+    {
+     "who": "drums",
+     "face": "smile",
+     "text": "プロになった！{master}に報告しなきゃ！"
+    }
+   ],
+   "fail": [
+    {
+     "who": "scout",
+     "face": "normal",
+     "text": "…今回は見送りだ"
+    }
+   ]
+  },
+  {
+   "no": 4,
+   "title": "デビューライブ",
+   "difficulty": "NORMAL",
+   "songs": [
+    1,
+    2,
+    8
+   ],
+   "pass": "B",
+   "stage": {
+    "bg": "livehouse",
+    "audience": "people",
+    "max": "中",
+    "light": "redpink",
+    "extras": [],
+    "sign": "祝！デビュー！{band}！"
+   },
+   "comments": [
+    "フロアが揺れはじめた",
+    "後ろのお客さんまで手を上げている",
+    "感動して泣いているお客さんもいる！",
+    "フロアが大合唱！",
+    "伝説のデビューライブだ！"
+   ],
+   "intro": [
+    {
+     "who": "master",
+     "face": "smile",
+     "text": "店に『祝デビュー』の看板を出しておいた。",
+     "suffix": "（電話）"
+    },
+    {
+     "who": "keyboard",
+     "face": "smile",
+     "text": "チケット、完売だって！"
+    },
+    {
+     "who": "bass",
+     "face": "surprise",
+     "text": "完売？僕は客が何人でも最高のTongue Musicを届けるだけだけどね。",
+     "note": "（汗をかいている、強がっている）"
+    }
+   ],
+   "success": [
+    {
+     "who": "shadow",
+     "name": "客席",
+     "text": "アンコール！ アンコール！"
+    },
+    {
+     "who": "guitar",
+     "face": "smile",
+     "text": "有名になっちゃうぞ、俺ら。"
+    }
+   ],
+   "fail": [
+    {
+     "who": "keyboard",
+     "face": "normal",
+     "text": "…お客さん、半分帰っちゃった。"
+    }
+   ]
+  },
+  {
+   "no": 5,
+   "title": "ホールツアー",
+   "difficulty": "NORMAL",
+   "songs": [
+    4,
+    5,
+    6
+   ],
+   "pass": "A",
+   "stage": {
+    "bg": "hall",
+    "audience": "people",
+    "max": "中",
+    "light": "red",
+    "extras": []
+   },
+   "comments": [
+    "手拍子がそろってきた",
+    "客席が総立ちになった！",
+    "感動して泣いているお客さんもいる！",
+    "ホールが割れんばかりの拍手！",
+    "アリーナツアーもいけそう！"
+   ],
+   "intro": [
+    {
+     "who": "scout",
+     "face": "normal",
+     "text": "全国8都市のホールツアーだ。"
+    },
+    {
+     "who": "guitar",
+     "face": "surprise",
+     "text": "TMCの何十倍の客だな…緊張するな。"
+    },
+    {
+     "who": "bass",
+     "face": "surprise",
+     "text": "ホールツアー？僕は客が何人でも最高のTongue Musicを届けるだけだけどね。",
+     "note": "（汗をかいている、強がっている）"
+    }
+   ],
+   "success": [
+    {
+     "who": "keyboard",
+     "face": "smile",
+     "text": "今日のお客さん、総立ちだったね！"
+    },
+    {
+     "who": "scout",
+     "face": "smile",
+     "text": "次はアリーナだ。"
+    }
+   ],
+   "fail": [
+    {
+     "who": "drums",
+     "face": "normal",
+     "text": "空席が目立ったな。やり直そう。"
+    }
+   ]
+  },
+  {
+   "no": 6,
+   "title": "アリーナツアー",
+   "difficulty": "HARD",
+   "songs": [
+    1,
+    3,
+    5
+   ],
+   "pass": "B",
+   "stage": {
+    "bg": "arena",
+    "audience": "dots",
+    "dot_style": "penlight",
+    "max": "多",
+    "light": "pink",
+    "extras": [
+     "screens"
+    ]
+   },
+   "comments": [
+    "ペンライトが揺れはじめた",
+    "スクリーンに大歓声！",
+    "アリーナがピンク色に染まった！",
+    "感動して泣いているお客さんもいる！",
+    "テレビ局の人も見に来ている！"
+   ],
+   "intro": [
+    {
+     "who": "keyboard",
+     "face": "smile",
+     "text": "アリーナ～！"
+    },
+    {
+     "who": "drums",
+     "face": "smile",
+     "text": "アリーナ～！"
+    }
+   ],
+   "success": [
+    {
+     "who": "scout",
+     "face": "surprise",
+     "text": "テレビ局から連絡だ。『{show}』に出演が決まった。"
+    },
+    {
+     "who": "guitar",
+     "face": "surprise",
+     "text": "テレビ…！"
+    }
+   ],
+   "fail": [
+    {
+     "who": "guitar",
+     "face": "normal",
+     "text": "…デカい会場に飲まれたな。"
+    }
+   ]
+  },
+  {
+   "no": 7,
+   "title": "音楽番組の本番",
+   "difficulty": "HARD",
+   "songs": [
+    8,
+    4,
+    6
+   ],
+   "pass": "B",
+   "stage": {
+    "bg": "studio",
+    "audience": "people",
+    "max": "少",
+    "max_n": 30,
+    "light": "white_red",
+    "extras": [
+     "cameras",
+     "onair"
+    ]
+   },
+   "comments": [
+    "カメラさんがアップで狙っている",
+    "観覧席から手拍子！",
+    "SNSでトレンド入り！",
+    "ディレクターがガッツポーズ！",
+    "これは、ドームツアーも夢じゃない！"
+   ],
+   "intro": [
+    {
+     "who": "shadow",
+     "name": "ディレクター",
+     "text": "本番5秒前…"
+    },
+    {
+     "who": "keyboard",
+     "face": "surprise",
+     "text": "全国に流れるんだよね…"
+    },
+    {
+     "who": "drums",
+     "face": "surprise",
+     "text": "やべ！録画してくるの忘れた！"
+    },
+    {
+     "who": "bass",
+     "face": "normal",
+     "text": "僕は録画するのを忘れても最高のTongue Musicを届けるだけだけどね。"
+    }
+   ],
+   "success": [
+    {
+     "who": "shadow",
+     "name": "ディレクター",
+     "text": "最高でした！ 局の電話が鳴りっぱなしです！"
+    },
+    {
+     "who": "scout",
+     "face": "smile",
+     "text": "…ドームが取れたぞ。"
+    }
+   ],
+   "fail": [
+    {
+     "who": "shadow",
+     "name": "ディレクター",
+     "text": "…反響はいまひとつでしたね。また今度、はい、お願いします。"
+    }
+   ]
+  },
+  {
+   "no": 8,
+   "title": "ドームツアー",
+   "difficulty": "HARD",
+   "songs": [
+    1,
+    2,
+    3
+   ],
+   "pass": "A",
+   "stage": {
+    "bg": "dome",
+    "audience": "dots",
+    "dot_style": "penlight",
+    "max": "最多",
+    "light": "pink_gold",
+    "extras": [
+     "screens",
+     "fireworks_on_clear"
+    ]
+   },
+   "comments": [
+    "5万人の光が揺れている",
+    "ドームが揺れている！",
+    "地鳴りのような歓声！",
+    "感動して泣いているお客さんもいる！",
+    "次はワールドツアーか！？"
+   ],
+   "intro": [
+    {
+     "who": "guitar",
+     "face": "surprise",
+     "text": "5万人だってさ。"
+    },
+    {
+     "who": "drums",
+     "face": "surprise",
+     "text": "めっちゃ緊張する！なぁ？タイガ？緊張するよな？"
+    },
+    {
+     "who": "bass",
+     "face": "surprise",
+     "text": "え？あ。うん。ね。そうね。あ、そうか、僕は客が何人でも最高のTongue Musicを届けるだけだけどね。うん。ほんとに。"
+    }
+   ],
+   "success": [
+    {
+     "who": "scout",
+     "face": "smile",
+     "text": "次はワールドツアーだ。"
+    },
+    {
+     "who": "guitar",
+     "face": "smile",
+     "text": "…ついに来たか。待ってろ世界。"
+    }
+   ],
+   "fail": [
+    {
+     "who": "bass",
+     "face": "surprise",
+     "text": "人多すぎ。5万人の前で、頭が真っ白になったわ。だめだこりゃ。"
+    }
+   ]
+  },
+  {
+   "no": 9,
+   "title": "ワールドツアー",
+   "difficulty": "HARD",
+   "songs": [
+    4,
+    5,
+    6
+   ],
+   "pass": "A",
+   "stage": {
+    "bg": "night",
+    "audience": "dots",
+    "dot_style": "grain",
+    "max": "最多",
+    "light": "city",
+    "extras": [
+     "city_posters_on_clear"
+    ]
+   },
+   "comments": [
+    "{city}の夜空に歌が響く",
+    "言葉の壁をこえて大合唱！",
+    "{city}が踊りはじめた！",
+    "感動して泣いているお客さんもいる！",
+    "世界が{band}を知った夜！"
+   ],
+   "intro": [
+    {
+     "who": "scout",
+     "face": "normal",
+     "text": "今日は{city}。言葉は通じなくても、歌は通じる。"
+    },
+    {
+     "who": "drums",
+     "face": "smile",
+     "text": "What's up, {city_en}!"
+    },
+    {
+     "who": "keyboard",
+     "face": "smile",
+     "text": "Make some noise, {city_en}!"
+    },
+    {
+     "who": "bass",
+     "face": "normal",
+     "text": "I just give the best Tongue Music."
+    }
+   ],
+   "success": [
+    {
+     "who": "scout",
+     "face": "smile",
+     "text": "…大成功だ、ワールドツアー！"
+    },
+    {
+     "who": "guitar",
+     "face": "smile",
+     "text": "帰ろう。あの愛くるしい汚い店に。"
+    }
+   ],
+   "fail": [
+    {
+     "who": "bass",
+     "face": "normal",
+     "text": "時差ボケ、時差ボケ、うん。時差ボケ。あ～眠い。"
+    }
+   ]
+  }
+ ],
+ "_world_tour_説明": "ワールドツアーの章（stage の bg が night の章）の都市。挑戦するたびに次の都市へ。最後まで行ったら最初に戻る。sky は夜空の色（上・下）、light は照明の色",
+ "world_tour": {
+  "cities": [
+   {
+    "id": "newyork",
+    "name": "ニューヨーク",
+    "name_en": "New York",
+    "sky": [
+     [
+      10,
+      14,
+      40
+     ],
+     [
+      60,
+      34,
+      86
+     ]
+    ],
+    "light": [
+     255,
+     196,
+     96
+    ]
+   },
+   {
+    "id": "london",
+    "name": "ロンドン",
+    "name_en": "London",
+    "sky": [
+     [
+      14,
+      18,
+      34
+     ],
+     [
+      64,
+      58,
+      92
+     ]
+    ],
+    "light": [
+     176,
+     196,
+     255
+    ]
+   },
+   {
+    "id": "paris",
+    "name": "パリ",
+    "name_en": "Paris",
+    "sky": [
+     [
+      18,
+      10,
+      40
+     ],
+     [
+      96,
+      40,
+      90
+     ]
+    ],
+    "light": [
+     255,
+     150,
+     210
+    ]
+   },
+   {
+    "id": "berlin",
+    "name": "ベルリン",
+    "name_en": "Berlin",
+    "sky": [
+     [
+      8,
+      12,
+      26
+     ],
+     [
+      44,
+      54,
+      84
+     ]
+    ],
+    "light": [
+     150,
+     232,
+     255
+    ]
+   },
+   {
+    "id": "seoul",
+    "name": "ソウル",
+    "name_en": "Seoul",
+    "sky": [
+     [
+      12,
+      8,
+      36
+     ],
+     [
+      80,
+      30,
+      100
+     ]
+    ],
+    "light": [
+     214,
+     120,
+     255
+    ]
+   },
+   {
+    "id": "sydney",
+    "name": "シドニー",
+    "name_en": "Sydney",
+    "sky": [
+     [
+      6,
+      16,
+      44
+     ],
+     [
+      30,
+      80,
+      120
+     ]
+    ],
+    "light": [
+     120,
+     255,
+     214
+    ]
+   }
+  ]
+ },
+ "_titles_説明": "章をクリアしたときにもらえる称号（章の番号 → 称号の名前）。final は、最終章までクリアして凱旋ライブを歌いきったときの称号。受付の「称号」で付けられる。2周目以降に同じ章をクリアしても、新しくはもらえない",
+ "titles": {
+  "1": "期待のルーキー",
+  "2": "必然の奇跡",
+  "3": "Professional Tonguer",
+  "4": "通過点にすぎない",
+  "5": "全国津々浦々舌々",
+  "6": "アリーナ～！",
+  "7": "POPS",
+  "8": "5万人を沸かせる舌の持ち主",
+  "9": "Make Some Noise!",
+  "final": "Tongue Star"
+ },
+ "_posters_説明": "終章の店の壁に貼るポスター（ここに書いた章のうち、クリアした章ごとに1枚）",
+ "posters": {
+  "4": "デビューライブ",
+  "5": "ホールツアー",
+  "6": "アリーナツアー",
+  "7": "{show}出演",
+  "8": "ドームツアー",
+  "9": "ワールドツアー"
+ },
+ "final": {
+  "title": "最後のTMCライブ",
+  "stage": {
+   "bg": "tmc",
+   "audience": "people",
+   "max": "少",
+   "light": "darkred",
+   "extras": [
+    "posters",
+    "elderly"
+   ]
+  },
+  "comments": [
+   "温かい拍手だ",
+   "常連さんが集まってきた",
+   "{master}が最前に！",
+   "感動して泣いているお客さんもいる！",
+   "TMCの歴史に残るステージ！"
+  ],
+  "label_return": "凱旋ライブ（{age}歳）",
+  "label_retire": "引退ライブ（{age}歳）",
+  "retire_notice": [
+   {
+    "who": "narration",
+    "text": "{age}歳。{band}は、引退を決めた。"
+   },
+   {
+    "who": "guitar",
+    "face": "normal",
+    "text": "やっぱり、最後は、あの店で。"
+   }
+  ],
+  "endings": [
+   {
+    "min": 9,
+    "max": 9,
+    "title": "凱旋",
+    "lines": [
+     {
+      "who": "master",
+      "face": "smile",
+      "text": "おかえり、{player}。世界で一番の店にしてくれたな。"
+     }
+    ]
+   },
+   {
+    "min": 8,
+    "max": 8,
+    "title": "夢の続き",
+    "lines": [
+     {
+      "who": "master",
+      "face": "smile",
+      "text": "ドームの話、何度でも聞かせてくれ。"
+     }
+    ]
+   },
+   {
+    "min": 5,
+    "max": 7,
+    "title": "あの日のステージ",
+    "lines": [
+     {
+      "who": "master",
+      "face": "normal",
+      "text": "お前たちのファンがよく来るよ。"
+     }
+    ]
+   },
+   {
+    "min": 0,
+    "max": 4,
+    "title": "ずっとここで",
+    "lines": [
+     {
+      "who": "master",
+      "face": "smile",
+      "text": "お前たちの歌が、この店の一番の看板だ。"
+     }
+    ]
+   }
+  ],
+  "reunion_text": "再結成して、もう一度20歳から"
+ },
+ "lap": {
+  "legacy_poster": true
+ },
+ "_stage_説明": "各章の stage：bg＝会場、audience＝観客（people 人影／dots 光・ペンライト／none 観客なし）、max＝観客の最大（少・中・多・最多）、dot_style＝光の種類（penlight ペンライト／grain 光の粒）、light＝照明の色、extras＝会場の小物（screens 大型スクリーン など）、sign＝会場の看板の文字"
+}

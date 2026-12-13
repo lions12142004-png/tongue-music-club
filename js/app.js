@@ -12,7 +12,7 @@ import { Sync } from "./sync.js";
 import { SYNC } from "./config.js";
 import { initClub, ClubScenes, ClubPlay } from "./club/scenes.js";   // 追加(1.5.0): Tongue Music Club の演出
 
-export const APP_VERSION = "1.6.9";
+export const APP_VERSION = "1.7.1";
 const MODEL_VERSION = "html2-rfsvm";     // 学習方法を変えたら上げる（保存してある特徴量から自動で学習し直す）
 const FEAT_VERSIONS = ["feat21-v1", "html1-feat21"];   // 特徴量の版（変えたら先頭に足す。古い特徴量は読まずに測り直しへ）
 const MOCK = new URLSearchParams(location.search).has("mock");
@@ -231,17 +231,18 @@ class App {
     // 追加(1.4.0): ランキングのユーザー名の入力欄
     this.nameForm = document.getElementById("nameform");
     this.nameInput = document.getElementById("nameinput");
-    this.nameForm.addEventListener("submit", (e) => { e.preventDefault(); this.chooseRanking(true); });
+    this.nameForm.addEventListener("submit", (e) => { e.preventDefault(); if (this.scene === "STORY" && this.story) this.story.name_ok(); else this.chooseRanking(true); });   // 修正(1.7.0): ストーリーの名前にも使う
   }
   placeNameForm() {
     if (!this.nameForm) return;
     const r = this.cv.getBoundingClientRect(), s = this.scr.scale;
-    Object.assign(this.nameForm.style, { left: (r.left + 250 * s) + "px", top: (r.top + 222 * s) + "px", width: (300 * s) + "px", height: (40 * s) + "px", fontSize: Math.max(14, 22 * s) + "px" });
+    Object.assign(this.nameForm.style, { left: (r.left + 250 * s) + "px", top: (r.top + (this._nameY || 222) * s) + "px", width: (300 * s) + "px", height: (40 * s) + "px", fontSize: Math.max(14, 22 * s) + "px" });
   }
-  showNameForm(show, value = "") {
+  showNameForm(show, value = "", y = 222) {   // 修正(1.7.0): y ＝ 入力欄の上端（ストーリーの名前は 180）
     if (!this.nameForm) return;
+    if (show) this._nameY = y;
     this.nameForm.style.display = show ? "flex" : "none";
-    if (show) { this.placeNameForm(); this.nameInput.value = value; }
+    if (show) { this._namePh ??= this.nameInput.placeholder; this.nameInput.placeholder = y === 222 ? this._namePh : "名前"; this.placeNameForm(); this.nameInput.value = value; }
     else this.nameInput.blur();
   }
   placeIdForm() {
@@ -538,7 +539,7 @@ class App {
   // =====================================================
   drawPlacementBody() {   // 修正(1.5.0): 背景（タブレット）は scenes.js が描く
     const s = this.scr, e = this.engine;
-    const first = this.placementMode !== "play";
+    const first = this.placementMode !== "play" && this.placementMode !== "story";   // 修正(1.7.0): ストーリーの曲も「置き方の確認」
     s.textC(first ? "置き方ガイド" : "置き方の確認", 12, FS.lg, COL.teal);
     // カメラ映像（鏡のように反転）と目安の線
     const vx = 125, vy = 54, vw = 360, vh = 270;
@@ -594,6 +595,10 @@ class App {
     if (first) {
       s.button(px + 100, 408, 180, 58, "次へ", () => this.setScene("CALIB_INTRO"), { bg: COL.green });
       if (this.model) s.button(px - 10, 408, 100, 58, "戻る", () => this.go("LOBBY", "zoom_out"), { bg: rgb(80, 80, 80), fg: COL.white });
+    } else if (this.placementMode === "story" && this.storyPending) {   // 追加(1.7.0): ストーリーの曲
+      const sp = this.storyPending;
+      s.button(px + 100, 408, 180, 58, "開演する", () => { this.storyPending = null; this.startSong(sp.song, false, sp.ctx); }, { bg: COL.green });
+      s.button(px - 10, 408, 100, 58, "戻る", () => { this.storyPending = null; this.go("STORY", "fade"); }, { bg: rgb(80, 80, 80), fg: COL.white });
     } else {
       s.button(px + 100, 408, 180, 58, "開演する", () => this.startSong({ ...SONGS[this.selSong], diff: this.selDiff || "NORMAL" }, false), { bg: COL.green });
       s.button(px - 10, 408, 100, 58, "戻る", () => this.go("DIFF_SELECT", "fade"), { bg: rgb(80, 80, 80), fg: COL.white });
