@@ -23,17 +23,44 @@ const POSTER_COLS = [[214, 40, 60], [160, 30, 90], [230, 90, 160], [60, 80, 170]
 const R = (x, y, w, h) => new Rect(x, y, w, h);
 const NO_HEAD = "、。，．・：；？！ー」』）〕】…‥!?)]";
 
-// 日本語の折り返し（1文字ずつ。行頭に「、。」などを置かない）
+// 日本語の折り返し。修正(1.7.3): 言葉の途中では改行しない
+//   ・Intl.Segmenter で単語に分け、助詞などの短いひらがな（は・が・を・てる…）と句読点は前の言葉にくっつけて「かたまり」にする
+//   ・漢字が続く言葉（練習生 など）はまとめる。「（ などの開きかっこは次の言葉にくっつける。英語は単語の途中で切らない
+//   ・かたまりが1行より長いときだけ、その中を1文字ずつ折り返す（行頭に「、。」などを置かない）
+const NO_TAIL = "「『（〔【([";
+const SMALL = /^[ぁ-ゖー〜～っ]{1,3}$/;   // 前の言葉にくっつける短いひらがな
+const PUNCT = /^[、。，．・：；？！ー」』）〕】…‥!?)\]\s,.:;'’”"]+$/;
+let _seg = null;
+try { _seg = new Intl.Segmenter("ja", { granularity: "word" }); } catch { _seg = null; }
+function chunks(para) {
+  if (!_seg) return [...para];
+  const out = [];
+  for (const { segment: t } of _seg.segment(para)) {
+    const prev = out.length ? out[out.length - 1] : null;
+    if (prev !== null && (PUNCT.test(t) || (/[一-龠々〆ヵヶ]$/.test(prev) && /^[一-龠々〆ヵヶ]/.test(t)) || NO_TAIL.includes(prev.slice(-1)) || (SMALL.test(t) && !/^\s/.test(t) && !/\s$/.test(prev) && !NO_HEAD.includes(prev.slice(-1)))))
+      out[out.length - 1] = prev + t;
+    else out.push(t);
+  }
+  return out;
+}
+function charWrap(font, text, width, lines, cur) {
+  for (const ch of text) {
+    if (font.size(cur + ch)[0] <= width || !cur) cur += ch;
+    else if (NO_HEAD.includes(ch)) cur += ch;
+    else { lines.push(cur); cur = ch; }
+  }
+  return cur;
+}
 export function wrap(font, text, width) {
   const lines = [];
   for (const para of String(text).split("\n")) {
     let cur = "";
-    for (const ch of para) {
-      if (font.size(cur + ch)[0] <= width || !cur) cur += ch;
-      else if (NO_HEAD.includes(ch)) cur += ch;
-      else { lines.push(cur); cur = ch; }
+    for (let c of chunks(para)) {
+      if (font.size(cur + c)[0] <= width) { cur += c; continue; }
+      if (cur && font.size(c.trimStart())[0] <= width) { lines.push(cur.trimEnd()); cur = c.trimStart(); continue; }
+      cur = charWrap(font, cur ? c : c, width, lines, cur);   // 1行に入らない長いかたまりだけ、1文字ずつ
     }
-    lines.push(cur);
+    lines.push(cur.trimEnd());
   }
   return lines;
 }
@@ -661,8 +688,10 @@ export class Story {
       const nt = art.text(F.m_md, name, [255, 255, 255]), tag = R(box.x + 18, box.y - 18, nt.w + 28, nt.h + 8);
       draw.rect(S, PINK_DEEP, tag, 0, 10); draw.rect(S, [255, 220, 232], tag, 2, 10); S.blit(nt, [tag.x + 14, tag.y + 4]);
     }
-    const text = ln.text !== undefined ? this._line_text(ln) : "", chars = [...text], n = Math.trunc(lt / TYPE_SEC), shown = chars.slice(0, n).join("");
-    const font = F.m_md, lines = wrap(font, shown, box.w - 56), full = wrap(font, text, box.w - 56), y = box.y + 24;
+    const text = ln.text !== undefined ? this._line_text(ln) : "", chars = [...text], n = Math.trunc(lt / TYPE_SEC);
+    // 修正(1.7.3): 先に全文で改行の位置を決めてから、1文字ずつ出す（出している途中で言葉が次の行へ飛ばないように）
+    const font = F.m_md, full = wrap(font, text, box.w - 56), y = box.y + 24, lines = [];
+    let left = n; for (const l of full) { const cs = [...l]; lines.push(cs.slice(0, Math.max(0, left)).join("")); left -= cs.length; }
     if (who === "narration") full.slice(0, 4).forEach((l, i) => { const part = lines[i] || ""; if (part) S.blit(art.text(font, part, INK), [Math.round(W / 2 - font.size(l)[0] / 2), y + i * 30]); });
     else lines.slice(0, 4).forEach((l, i) => S.blit(art.text(font, l, INK), [box.x + 28, y + i * 30]));
     if (ln.note && n >= chars.length) S.blit(art.text(F.m_sm, this.data.fill(ln.note), INK_SUB), [box.x + 28, y + Math.min(3, full.length) * 30]);

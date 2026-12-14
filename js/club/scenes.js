@@ -1222,7 +1222,7 @@ export const ClubScenes = {
     this.appBtn(BTN.lobbyPlay, "プレイする", C.CLUB_COL_PINK_DEEP, [40, 8, 20], () => { this.rankView = false; this.menuSpread = this.newestSpread(); this.startWelcome(); }, F.m_lg);
     if (this.story) {   // 追加(1.7.0): ストーリー（「プレイする」の下）
       if (!this._off && this.user) this.story.ensure_user(this.user.id);
-      this.appBtn(BTN.lobbyStory, "ストーリー", C.CLUB_COL_GOLD, [40, 8, 20], () => this.openStory(), F.m_md);
+      this.appBtn(BTN.lobbyStory, "ストーリーモード", C.CLUB_COL_GOLD, [40, 8, 20], () => this.openStory(), F.m_md);
     }
     const items = [
       ["設定", () => { this.settingsBackup = { ...this.config }; this.go("SETTINGS", "pan_up"); }],
