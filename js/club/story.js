@@ -7,7 +7,7 @@
 //   ・名前・セリフ・章の設定は assets/story/story.json から読む（PC版の story.json と同じもの）
 //   ・判定・得点・ノーツの処理には触らない。プレイは本体に「曲・難易度・会場」を渡して、終わったら得点を受け取るだけ
 // =====================================================
-import { W, H, Rect, Surface, draw, transform } from "./pg.js";
+import { W, H, Rect, Surface, Font, draw, transform } from "./pg.js";
 import * as C from "./cfg.js";
 import { dbGet, dbSet } from "../storage.js";
 import { Scenery, StoryStage, Portraits, Fireworks, posterImage, gaugeSize, retireGauge, STORY_DIR } from "./story_stage.js";
@@ -84,7 +84,7 @@ export class StoryData {
   }
   fill(text, extra = null) {   // セリフの {player} などを名前に置き換える（知らない目印はそのまま）
     const vals = { ...this.names, ...(extra || {}) };
-    return String(text ?? "").replace(/\{([a-z_]+)\}/g, (m, k) => (k in vals ? String(vals[k]) : m));
+    return String(text ?? "").replace(/\{([a-z0-9_]+)\}/g, (m, k) => (k in vals ? String(vals[k]) : m));
   }
   song_title(n) { return (this.d.songs || {})[String(n)] || String(n); }
   diff_label(d) { return (this.d.difficulty_label || {})[d] || d; }
@@ -231,7 +231,10 @@ export class Story {
     if (uid) await this.ensure_user(uid);
     if (!this.st) return false;
     this.adopt_remote();
-    if (!this.player_name(true)) this._open_name("hub"); else this._go("hub");
+    // 追加(1.7.5): いちばん最初に開いたときは、あらすじを見せてから入口へ（名前を聞くときは、名前のあと）
+    const first = this.st.prologue_seen ? "hub" : "prologue";
+    this.prologue_page = 0;
+    if (!this.player_name(true)) this._open_name(first); else this._go(first);
     return true;
   }
   ranking_name() { const p = this.app.sync.myProfile(); return p && p.ranking && p.name ? p.name : null; }
@@ -327,7 +330,9 @@ export class Story {
     const lines = [`難易度：${this.data.diff_label(c.difficulty || "NORMAL")}　／　合格ランク：${need} 以上（${this.rank_score(need).toLocaleString("en-US")}点〜）`];
     if (city) lines.unshift(`今日の都市：${city.name || ""}`);
     const toSongs = () => { this.songs_mode = "trial"; this._go("songs"); };
-    const afterCard = () => this._dialog(c.intro || [], toSongs, bg, city);
+    // 修正(1.7.6): 挑戦前の会話の最後に、ボーカル（あなた）の掛け声（story.json の rally）
+    const rally = this.data.d.rally ? [{ who: "player", face: "smile", name: "{player}", ...this.data.d.rally }] : [];
+    const afterCard = () => this._dialog([...(c.intro || []), ...rally], toSongs, bg, city);
     this._card(`第${ch}章`, this.data.fill(c.title || ""), lines, afterCard, bg);
     if (st.retry_ch === ch) this.card.buttons = [["会話を見る", afterCard], ["会話を飛ばして曲を選ぶ", toSongs]];
   }
@@ -521,7 +526,7 @@ export class Story {
       this.app.cardBtn(R(W / 2 - 90, 280, 180, 40), "受付へ戻る", () => this.app.go("LOBBY", "fade"), null, "wood");
       if (this.view !== "hub") this.view = "hub";
     }
-    if (!["dialog", "card", "record"].includes(this.view)) this._status_badge(S);
+    if (!["dialog", "card", "record", "prologue"].includes(this.view)) this._status_badge(S);
     if (this.msg_t > 0 && this.msg) {
       const img = this.art.text(this.F.m_sm, this.msg, [255, 235, 235]), w = img.w + 28, h = img.h + 14;
       draw.rect(S, [120, 10, 30, 220], [W / 2 - w / 2, H - 96 - h / 2, w, h], 0, h / 2);
@@ -538,6 +543,12 @@ export class Story {
   _plate(S, r, alpha = 170, radius = 12, col = [10, 2, 6]) {
     draw.rect(S, [...col, alpha], r, 0, radius);
     draw.rect(S, [...PINK_DEEP, 200], r, 1, radius);
+  }
+  _fitPx(font, text, width) {   // 追加(1.7.8): 入るまで1pxずつ小さくした字（最小10px）
+    let f = font, px = font.sizePx;
+    this._fitFonts ||= new Map();
+    while (f.size(text)[0] > width && px > 10) { px--; const key = `${font.family}|${px}`; f = this._fitFonts.get(key) || new Font(px, { family: font.family }); this._fitFonts.set(key, f); }
+    return f;
   }
   _fit(fonts, text, width) { return fonts.find((f) => f.size(text)[0] <= width) || fonts[fonts.length - 1]; }
   _status_badge(S) {   // 右上の引退ゲージ
@@ -617,6 +628,85 @@ export class Story {
     } else this._btn(R(296, 422, 318, 44), "受付へ戻る", () => this.app.go("LOBBY", "fade"), "wood", F.m_sm);
   }
 
+  // ---- 追加(1.7.5): あらすじ（いちばん最初だけ。文は story.json の prologue） ----
+  //   1行ずつ浮かび上がる。タップで全部出す → もう一度タップで入口へ。見たことはセーブに残す（prologue_seen）
+  _prologue_lines() {
+    const d = this.data, ex = { ...this._extra(), age0: d.age0, end_age: d.age0 + d.age_step * d.max_tries };
+    const src = d.d.prologue || [];
+    return src.map((x) => (typeof x === "string" ? { text: x } : x)).map((x) => ({ ...x, text: d.fill(x.text || "", ex) }));
+  }
+  _prologue_done() {
+    if (this.st && !this.st.prologue_seen) { this.st.prologue_seen = true; this.saver.save(this.uid, this.st); }
+    this._go("hub");
+  }
+  // 修正(1.7.7): あらすじ → メンバー紹介（story.json の members_intro）→ 入口
+  _prologue_next() {
+    if ((this.prologue_page || 0) === 0 && (this.data.d.members_intro || []).length) { this.prologue_page = 1; this._go("prologue"); }
+    else { this.prologue_page = 0; this._prologue_done(); }
+  }
+  _draw_members(S) {
+    const F = this.F, art = this.art, list = this.data.d.members_intro || [];
+    S.blit(this._bg(), [0, 0]); S.fill([0, 0, 0, 110]);
+    const panel = R(128, 16, 652, 448), cx = panel.centerx;
+    this._plate(S, panel, 215);
+    art.text_c(S, F.m_xs, `― ${this.data.names.band || "Tongue Finger's"} ストーリー ―`, PINK, cx, panel.y + 12);
+    art.text_c(S, F.m_lg, "メンバー紹介", GOLD, cx, panel.y + 30);
+    draw.line(S, GOLD, [panel.x + 60, panel.y + 74], [panel.right - 60, panel.y + 74], 1);
+    const per = 0.45, allShown = this.view_t >= list.length * per + 0.4 || this._prologue_all;
+    const rowH = 84, y0 = panel.y + 80;
+    list.forEach((m, i) => {
+      const k = allShown ? 1 : Math.max(0, Math.min(1, (this.view_t - i * per) / 0.45));
+      if (k <= 0) return;
+      const y = y0 + i * rowH, dx = Math.round(16 * (1 - k)), img = this.portraits.get(m.who, m.face || "normal", 0.27);
+      if (i > 0) draw.line(S, [110, 60, 80], [panel.x + 24, y], [panel.right - 24, y], 1);
+      if (img) { draw.circle(S, [60, 16, 34], [panel.x + 64 + dx, y + 42], 38); S.blit(img, [panel.x + 64 + dx - Math.floor(img.w / 2), y + 42 - Math.floor(img.h / 2)], null, null, k); }
+      const tx = panel.x + 120 + dx, name = this.data.fill(m.name || `{${m.who}}`);
+      const head = art.text(F.m_md, name, PINK), part = art.text(F.m_xs, m.part || "", GOLD);
+      S.blit(part, [tx, y + 10 + Math.floor((head.h - part.h) / 2) + 2], null, null, k);
+      S.blit(head, [tx + part.w + 10, y + 8], null, null, k);
+      // 修正(1.7.8): 「〜存在。」「〜ヤツ。」の2行。1行に入らないときは、折り返さずに字を少し小さくする
+      this.data.fill(m.text || "").split("\n").slice(0, 2).forEach((l, j) => {
+        const f = this._fitPx(F.m_xs, l, panel.right - 24 - tx);
+        S.blit(art.text(f, l, CREAM), [tx, y + 38 + j * 20], null, null, k);
+      });
+    });
+    this.app.tap(R(0, 0, W, H), () => { if (this.view_t < 0.3) return; if (!allShown) this._prologue_all = true; else { this._prologue_all = false; this._prologue_next(); } });
+    if (allShown && Math.trunc(this.t * 2) % 2 === 0) art.text_c(S, F.m_xs, "タップで進む", [230, 210, 220], cx, panel.bottom - 22);
+  }
+  _draw_prologue(S) {
+    if (this.prologue_page === 1) return this._draw_members(S);
+    const F = this.F, art = this.art, items = this._prologue_lines();
+    if (!items.length) { this._prologue_done(); return; }
+    S.blit(this._bg(), [0, 0]); S.fill([0, 0, 0, 110]);
+    const panel = R(128, 16, 652, 448), cx = panel.centerx;   // 左下のカメラ映像に重ならないように
+    this._plate(S, panel, 215);
+    art.text_c(S, F.m_xs, `― ${this.data.names.band || "Tongue Finger's"} ストーリー ―`, PINK, cx, panel.y + 12);
+    art.text_c(S, F.m_lg, "あらすじ", GOLD, cx, panel.y + 30);
+    draw.line(S, GOLD, [panel.x + 60, panel.y + 74], [panel.right - 60, panel.y + 74], 1);
+    // 行に分けて、全体の高さから縦の位置を決める
+    const rows = [];
+    for (const it of items) {
+      const f = it.big ? F.m_md : F.m_sm, col = it.col === "gold" ? GOLD : it.col === "pink" ? PINK : CREAM, gap = it.big ? 32 : 26;
+      wrap(f, it.text, panel.w - 60).forEach((l) => rows.push({ l, f, col, gap, item: it }));
+      rows.push({ space: it.space ?? 6 });
+    }
+    rows.pop();
+    const total = rows.reduce((a, r) => a + (r.space ?? r.gap), 0);
+    let y = panel.y + 86 + Math.max(0, Math.floor((panel.h - 140 - total) / 2));
+    const per = 0.55, allShown = this.view_t >= items.length * per + 0.4 || this._prologue_all;
+    rows.forEach((r) => {
+      if (r.space !== undefined) { y += r.space; return; }
+      const k = allShown ? 1 : Math.max(0, Math.min(1, (this.view_t - items.indexOf(r.item) * per) / 0.5));
+      if (k > 0) {
+        const img = art.text(r.f, r.l, r.col);
+        S.blit(img, [Math.round(cx - img.w / 2), y + Math.round(8 * (1 - k))], null, null, k);
+      }
+      y += r.gap;
+    });
+    this.app.tap(R(0, 0, W, H), () => { if (this.view_t < 0.3) return; if (!allShown) this._prologue_all = true; else { this._prologue_all = false; this._prologue_next(); } });
+    if (allShown && Math.trunc(this.t * 2) % 2 === 0) art.text_c(S, F.m_xs, "タップで進む", [230, 210, 220], cx, panel.bottom - 26);
+  }
+
   // ---- 名前の入力 ----
   _draw_name(S) {
     const F = this.F, art = this.art;
@@ -657,7 +747,7 @@ export class Story {
   _speaker(ln) {
     const who = ln.who || "shadow";
     if (who === "narration") return "";
-    if (ln.name) return this.data.fill(ln.name);
+    if (ln.name) return this.data.fill(ln.name, this.dlg ? this.dlg.extra : null);
     const ch = (this.data.d.characters || {})[who] || {};
     return this.data.fill(ch.name || "") + (ln.suffix || "");
   }
@@ -666,7 +756,7 @@ export class Story {
     if (!d) { S.fill([20, 6, 12]); return; }
     S.blit(d.bg, [0, 0]);
     const ln = this._line() || {}, who = ln.who || "shadow", face = ln.face || "normal", lt = d.t;
-    if (who === "all") {   // 全員（メンバー4人を小さく並べる）
+    if (who === "all" || who === "player") {   // 全員（メンバー4人を小さく並べる）。ボーカルの掛け声のときは、うしろでメンバーが笑顔
       ["guitar", "bass", "drums", "keyboard"].forEach((m, i) => {
         const img = this.portraits.get(m, face, 0.62); if (!img) return;
         S.blit(img, [Math.trunc(W / 2 + (i - 1.5) * 150 - img.w / 2), 318 - img.h + Math.trunc(10 * Math.max(0, 1 - lt / 0.2))]);
