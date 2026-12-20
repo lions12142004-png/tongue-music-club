@@ -56,6 +56,14 @@ const BURGER_BUN = {
   bronze: { stops: [[0, "#ffe3cc"], [0.3, "#eaa877"], [0.6, "#b4683a"], [0.8, "#efb68a"], [1, "#77401f"]], edge: "#6a3818", seed: "#fff2e4", ink: "#341806" },
   brown: { stops: [[0, "#f3cf96"], [0.4, "#d99a52"], [1, "#9a6230"]], edge: "#6a4220", seed: "#fbeed6", ink: "#2e1a08" },
 };
+// 追加(1.8.0): season3 の称号は「クリスマス」。金・銀・銅は金属のプレート、茶はジンジャーブレッド
+const XMAS_PLATE = {
+  gold: { stops: [[0, "#fff6c2"], [0.3, "#f4d260"], [0.55, "#d6a326"], [0.78, "#f6d36a"], [1, "#9c6e0c"]], ink: "#3e2800", sub: "#5a3c00" },
+  silver: { stops: [[0, "#ffffff"], [0.3, "#e6e9ef"], [0.55, "#a7adb8"], [0.78, "#eef1f6"], [1, "#737985"]], ink: "#1f242b", sub: "#3a404a" },
+  bronze: { stops: [[0, "#ffe3cc"], [0.3, "#eaa877"], [0.55, "#b4683a"], [0.78, "#efb68a"], [1, "#77401f"]], ink: "#2e1404", sub: "#4a2208" },
+  brown: { stops: [[0, "#e2c08a"], [0.5, "#b98a4f"], [1, "#82592c"]], ink: "#fff8ea", sub: "#fff2dc" },   // 麻袋
+};
+export const fancySeason = (t) => [2, 3].includes(Number(t && t.season));   // 形が特別（背が高い）な称号：season2 ハンバーガー・season3 クリスマス
 // 追加(1.7.4): ストーリーの称号か。半券がないぶん、名前に使える幅を広げる
 const isStoryT = (t) => t.kind === "story" || t.tier === "story";
 const storyNameW = (t, size, w) => (w && isStoryT(t) ? w + (size === "l" ? 104 : size === "m" ? 30 : 9) : w);
@@ -150,6 +158,7 @@ export class ClubArt {
   //   左＝称号、点線の右（半券）＝順位とシーズン。両端に半円の切り込み。返り値は幅
   ticket(surf, x, y, t, size = "s", fixedW = 0, maxNameW = 0) {
     if (Number(t.season) === 2) return this._burger(surf, x, y, t, size, fixedW, maxNameW);   // 追加(1.6.5): season2 はハンバーガー
+    if (Number(t.season) === 3) return this._xmas(surf, x, y, t, size, fixedW, maxNameW);    // 追加(1.8.0): season3 はクリスマス
     const T = TICKET_COL[t.tier] || TICKET_COL.brown, L = size === "l", M = size === "m";
     const h = L ? 56 : M ? 30 : 18;
     const fS = this._tfont(L ? 12 : 10);
@@ -272,6 +281,154 @@ export class ClubArt {
     }
     return w;
   }
+  // =====================================================
+  // 追加(1.8.0)・作り直し(1.8.5): season3 の称号は「サンタクロースと袋」
+  //   左にサンタ（左向き）。横長の袋を肩にかついでいて（1.8.6）、袋の中に称号が書いてある
+  //   袋の色が順位（金・銀・銅は金属の光沢＋流れる光、茶は麻袋）。高さはハンバーガーと同じ（大 66・中 42・小 22）
+  // =====================================================
+  _xmasRib(size) { return size === "l" ? 0 : size === "m" ? 37 : 19; }   // 名前の左に足す幅（サンタ＋袋の口）
+  _xmas(surf, x, y, t, size, fixedW, maxNameW) {
+    const c = surf.x, L = size === "l", M = size === "m", S_ = size === "s", tier = t.tier || "brown";
+    const P = XMAS_PLATE[tier] || XMAS_PLATE.brown, shiny = tier !== "brown";
+    const H = L ? 66 : M ? 42 : 22, k = L ? 1 : M ? 0.62 : 0.32;
+    const santaW = (L ? 40 : M ? 26 : 13), neckW = (L ? 16 : M ? 11 : 6);
+    const nm = this._ticketName(t, size, fixedW ? fixedW - santaW - neckW - 30 : maxNameW, P.ink);
+    const w = fixedW || (M ? 36 : 18) + this._xmasRib(size) + nm.w, now = performance.now() / 1000, seed = String(t.name || "").length;
+    const xr = x + w, cy = y + H / 2 + (L ? 2 : 1), top = y + (L ? 3 : M ? 2 : 1), bot = y + H - 1;
+    // 修正(1.8.6): 袋の口はサンタの肩の上。サンタが肩にかついで、手で口をにぎる
+    const sy = bot - 62 * k, neckX = x + 1 + 32 * k, ny = sy + 30 * k, x0 = neckX - neckW;
+    const nh = L ? 7 : M ? 5 : 2.5;   // 袋の口（しぼったところ）の半分の高さ
+    const sackP = () => {
+      const bx = x0 + neckW;
+      c.beginPath(); c.moveTo(bx - 2, ny - nh);
+      c.bezierCurveTo(bx + 2, top + (L ? 4 : 2), bx + 8, top, bx + 18, top + 1);
+      const n = Math.max(2, Math.round((xr - bx - 30) / (L ? 34 : 24)));
+      for (let i = 1; i <= n; i++) { const xa = bx + 18 + (xr - bx - 30) * (i - 0.5) / n, xb = bx + 18 + (xr - bx - 30) * i / n; c.quadraticCurveTo(xa, top - (L ? 2.5 : 1.5) * (i % 2 ? 1 : -0.3), xb, top + 1); }
+      c.bezierCurveTo(xr - 2, top + 1, xr + (L ? 3 : 1.5), cy - 6, xr, cy);
+      c.bezierCurveTo(xr + (L ? 2 : 1), bot - 4, xr - 6, bot, xr - 14, bot);
+      c.lineTo(bx + 16, bot);
+      c.bezierCurveTo(bx + 6, bot, bx + 2, bot - (L ? 6 : 3), bx - 2, ny + nh);
+      c.closePath();
+    };
+    c.save();
+    // ===== 袋 =====
+    c.shadowColor = "rgba(0,0,0,0.4)"; c.shadowBlur = S_ ? 0 : (L ? 6 : 3); c.shadowOffsetY = L ? 2 : 1;
+    const g = c.createLinearGradient(0, top, 0, bot); P.stops.forEach(([o, col]) => g.addColorStop(o, col));
+    c.fillStyle = g; sackP(); c.fill(); c.shadowColor = "transparent";
+    c.save(); sackP(); c.clip();
+    // ふくらみの陰（左右の端を少し暗く）と、上のつや
+    const sg = c.createLinearGradient(x0, 0, xr, 0); sg.addColorStop(0, "rgba(0,0,0,0.28)"); sg.addColorStop(0.18, "rgba(0,0,0,0)"); sg.addColorStop(0.85, "rgba(0,0,0,0)"); sg.addColorStop(1, "rgba(0,0,0,0.25)");
+    c.fillStyle = sg; c.fillRect(x0, top - 4, w, H + 4);
+    const hl = c.createLinearGradient(0, top, 0, cy); hl.addColorStop(0, "rgba(255,255,255,0.5)"); hl.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = hl; c.fillRect(x0, top - 4, w, cy - top + 4);
+    // 口から広がるしわ
+    if (!S_) {
+      c.strokeStyle = shiny ? "rgba(80,50,0,0.3)" : "rgba(70,40,10,0.45)"; c.lineWidth = L ? 1.3 : 1;
+      [[-0.7, 0.55], [-0.25, 0.35], [0.3, 0.38], [0.75, 0.6]].forEach(([d, len]) => { c.beginPath(); c.moveTo(x0 + neckW, ny + d * nh * 0.8); c.quadraticCurveTo(x0 + neckW + 16 * len * (L ? 2 : 1.3), cy + d * (H * 0.24), x0 + neckW + 30 * len * (L ? 2 : 1.3), cy + d * (H * 0.36)); c.stroke(); });
+      if (!shiny) {   // 麻袋の目
+        c.strokeStyle = "rgba(255,230,190,0.18)"; c.lineWidth = 1;
+        for (let xx = x0; xx < xr; xx += 4) { c.beginPath(); c.moveTo(xx, top); c.lineTo(xx, bot); c.stroke(); }
+      }
+    }
+    if (shiny) {
+      const sh = c.createLinearGradient(x0, top, x0 + w * 0.6, top + H * 2.2);
+      [[0, 0], [0.38, 0], [0.47, 0.25], [0.5, 0.42], [0.53, 0.25], [0.62, 0], [1, 0]].forEach(([o, a]) => sh.addColorStop(o, `rgba(255,255,255,${a})`)); c.fillStyle = sh; c.fillRect(x0, top - 4, w, H + 4);
+      if (!S_) { const kk = ((now + seed * 0.37) % 2.6) / 2.6, bx = x0 - 80 + kk * (w + 200), mv = c.createLinearGradient(bx - 36, top, bx + 36, top + H * 0.5);
+        [[0, 0], [0.45, 0.4], [0.5, 0.7], [0.55, 0.4], [1, 0]].forEach(([o, a]) => mv.addColorStop(o, `rgba(255,255,255,${a})`)); c.fillStyle = mv; c.fillRect(x0, top - 4, w, H + 4); }
+    }
+    c.restore();
+    c.strokeStyle = shiny ? "rgba(70,40,0,0.6)" : "#5a3a14"; c.lineWidth = L ? 1.4 : 1; sackP(); c.stroke();
+    // 袋の口：肩の上で、しぼった先のふさが左上に出る。赤いひもでしばる
+    const edgeC = shiny ? "rgba(70,40,0,0.6)" : "#5a3a14";
+    c.fillStyle = P.stops[1][1]; c.strokeStyle = edgeC; c.lineWidth = 1;
+    c.save(); c.translate(neckX, ny); c.rotate(1.15); c.scale(k, k);
+    c.beginPath(); c.moveTo(0, -5); c.lineTo(-13, -9); c.quadraticCurveTo(-16, 0, -13, 9); c.lineTo(0, 5); c.closePath(); c.fill(); c.stroke();
+    c.strokeStyle = "rgba(70,40,0,0.35)"; [-4, 0, 4].forEach((d) => { c.beginPath(); c.moveTo(-1, d * 0.6); c.lineTo(-13, d * 1.6); c.stroke(); });
+    c.fillStyle = "#c81e2c"; c.beginPath(); c.roundRect(-3, -6.5, 4.5, 13, 2); c.fill();
+    c.restore();
+    // ===== サンタ（左向き）。袋の口（ふさ）は頭のうしろに隠れる =====
+    this._santa(c, x + 1, sy, k, now + seed);
+    // サンタの手（前から袋の口をにぎる）
+    c.save(); c.translate(x + 1, sy); c.scale(k, k);
+    c.strokeStyle = "#c81e2c"; c.lineWidth = 7; c.lineCap = "round"; c.beginPath(); c.moveTo(16, 37); c.quadraticCurveTo(25, 41, 30, 32); c.stroke();
+    c.strokeStyle = "#7a0a14"; c.lineWidth = 0.8; c.stroke();
+    c.fillStyle = "#ffffff"; c.beginPath(); c.ellipse(28.5, 35, 3.6, 2.4, -1.0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#2a2a2a"; c.beginPath(); c.arc(31.5, 30.5, 4, 0, Math.PI * 2); c.fill();
+    c.restore();
+    // ===== 称号の文字（袋の真ん中） =====
+    const cx = (x + santaW + 6 + xr) / 2, nameCy = L ? cy - 6 : cy, room = L ? H * 0.42 : bot - top - 4;
+    c.save(); c.shadowColor = shiny ? "rgba(255,255,255,0.7)" : "rgba(40,15,0,0.8)"; c.shadowBlur = L ? 3 : 2;
+    if (nm.h > room + 2) { const kk = (room + 2) / nm.h; c.translate(Math.round(cx - nm.w * kk / 2), Math.round(nameCy - nm.h * kk / 2)); c.scale(kk, kk); c.drawImage(nm.c, 0, 0, nm.w, nm.h); }
+    else surf.blit(nm, [Math.round(cx - nm.w / 2), Math.round(nameCy - nm.h / 2)]);
+    c.restore();
+    if (L) {   // 下に、順位・曲・期間
+      const md = (d) => { const p = String(d || "").split("-"); return p.length === 3 ? `${Number(p[1])}/${Number(p[2])}` : ""; };
+      const info = t.kind === "king" ? `${TICKET_JA[tier]}・ランキング王・${md(t.start)}〜${md(t.end)}`
+        : `${TICKET_JA[tier]}・${songShort(t.song)}・${DIFF_JA_T[t.difficulty] || t.difficulty || ""}・${md(t.start)}〜${md(t.end)}`;
+      let f = this._tfont(10); if (f.size(info)[0] > xr - x - santaW - 30) f = this._tfont(9);
+      const ts = this.text(f, info, P.sub); surf.blit(ts, [Math.round(cx - ts.w / 2), Math.round(bot - 6 - ts.h)]);
+    }
+    c.restore();
+    if (shiny) {
+      const spots = S_ ? [[0.95, 0.4, 3]] : [[0.96, 0.75, L ? 6 : 4.5], [0.62, 0.12, L ? 4 : 3], [0.35, 0.9, L ? 4.5 : 3.2]];
+      spots.forEach(([fx2, fy, r0], i) => { const kk = S_ ? 1 : 0.35 + 0.65 * Math.max(0, Math.sin(now * 2.6 + i * 1.9 + seed)); this._star(c, x + w * fx2, y + H * fy, r0 * kk); });
+    }
+    return w;
+  }
+  // サンタクロース（左向き）。(sx, sy) が左上、高さ 62*k。腕と手は _xmas で袋の口のあとに描く
+  _santa(c, sx, sy, k, tm) {
+    c.save(); c.translate(sx, sy); c.scale(k, k);
+    const red = (y0, y1) => { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, "#f2434f"); g.addColorStop(1, "#a3121e"); return g; };
+    const bob = Math.sin(tm * 4) * 0.6;
+    // ブーツ
+    c.fillStyle = "#1e1e1e"; c.beginPath(); c.ellipse(11, 58.5, 8, 3.8, 0, 0, Math.PI * 2); c.ellipse(22, 59, 7, 3.6, 0, 0, Math.PI * 2); c.fill();
+    // 体
+    c.fillStyle = red(26, 56); c.beginPath(); c.ellipse(19, 43 + bob * 0.3, 14, 14.5, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = "#7a0a14"; c.lineWidth = 1; c.stroke();
+    c.fillStyle = "#1e1e1e"; c.fillRect(5.5, 42, 27, 5);
+    c.strokeStyle = "#f2c440"; c.lineWidth = 1.6; c.strokeRect(9, 42.2, 6, 4.6);
+    c.fillStyle = "#ffffff"; c.beginPath(); c.roundRect(5, 52, 28, 5, 2.5); c.fill();
+    // 頭
+    c.save(); c.translate(0, bob);
+    c.fillStyle = "#f8cfa6"; c.beginPath(); c.arc(18, 21, 10, 0, Math.PI * 2); c.fill();
+    // ひげ
+    c.fillStyle = "#ffffff"; c.strokeStyle = "rgba(160,170,190,0.8)"; c.lineWidth = 0.8;
+    c.beginPath(); c.moveTo(7, 22); c.bezierCurveTo(6, 32, 12, 38, 18, 37); c.bezierCurveTo(25, 36, 28, 30, 27, 22); c.bezierCurveTo(22, 27, 12, 27, 7, 22); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(11, 24.5, 4.5, 2.2, -0.2, 0, Math.PI * 2); c.ellipse(16, 25, 3.5, 2, 0.2, 0, Math.PI * 2); c.fill();
+    // 鼻・目・ほお・まゆ
+    c.fillStyle = "#f09482"; c.beginPath(); c.arc(8, 21, 2.6, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "rgba(240,110,110,0.45)"; c.beginPath(); c.arc(15, 22, 2.2, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#2a1a10"; c.beginPath(); c.ellipse(12, 17.5, 1.2, 1.6, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = "#ffffff"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(9.5, 15); c.lineTo(14.5, 14.5); c.stroke();
+    // 帽子（先がうしろに垂れる）
+    c.fillStyle = red(-2, 12); c.beginPath(); c.moveTo(7, 12); c.bezierCurveTo(9, 0, 22, -3, 30, 3); c.bezierCurveTo(35, 6, 37, 11, 37, 15); c.lineTo(33, 13); c.bezierCurveTo(31, 10, 29, 9, 29, 12); c.closePath(); c.fill();
+    c.strokeStyle = "#7a0a14"; c.lineWidth = 0.8; c.stroke();
+    c.fillStyle = "#ffffff"; c.beginPath(); c.roundRect(5, 9, 26, 6, 3); c.fill();
+    c.beginPath(); c.arc(37, 16, 3.8, 0, Math.PI * 2); c.fill();
+    c.restore();
+    c.restore();
+  }
+  // ヒイラギの葉2枚と赤い実3つ。(cx, cy) が実の中心、k が大きさ
+  _holly(c, cx, cy, k) {
+    c.save(); c.translate(cx, cy); c.scale(k, k);
+    const leaf = (rot) => { c.save(); c.rotate(rot); c.beginPath(); c.moveTo(0, 0);
+      c.bezierCurveTo(4, -5, 9, -4, 12, -7); c.lineTo(13, -3); c.bezierCurveTo(16, -3, 18, -1, 21, -2); c.lineTo(19, 2); c.bezierCurveTo(14, 5, 6, 5, 0, 0); c.closePath();
+      const lg = c.createLinearGradient(0, -6, 0, 5); lg.addColorStop(0, "#4cae4f"); lg.addColorStop(1, "#1f6b2c"); c.fillStyle = lg; c.fill();
+      c.strokeStyle = "#13461c"; c.lineWidth = 0.9; c.stroke(); c.strokeStyle = "rgba(200,255,200,0.6)"; c.lineWidth = 0.7; c.beginPath(); c.moveTo(2, 0); c.lineTo(17, -1); c.stroke(); c.restore(); };
+    leaf(-0.15); leaf(Math.PI + 0.35);
+    [[-2, 2], [3, 3], [0.5, -2]].forEach(([bx, by]) => { const bg = c.createRadialGradient(bx - 1, by - 1, 0.3, bx, by, 3.6); bg.addColorStop(0, "#ff8a8a"); bg.addColorStop(0.5, "#e01e2c"); bg.addColorStop(1, "#8c0a14");
+      c.fillStyle = bg; c.beginPath(); c.arc(bx, by, 3.4, 0, Math.PI * 2); c.fill(); });
+    c.restore();
+  }
+  // 金色のベル（少しゆれる）と赤いリボン
+  _bell(c, cx, cy, k, tm) {
+    c.save(); c.translate(cx, cy); c.scale(k, k); c.rotate(Math.sin(tm * 3) * 0.18);
+    c.fillStyle = "#d42a36"; c.beginPath(); c.ellipse(-4, -1, 4, 2.4, -0.4, 0, Math.PI * 2); c.ellipse(4, -1, 4, 2.4, 0.4, 0, Math.PI * 2); c.fill();
+    const bg = c.createLinearGradient(-7, 0, 7, 0); bg.addColorStop(0, "#9c6e0c"); bg.addColorStop(0.35, "#fff1a8"); bg.addColorStop(0.7, "#e0b030"); bg.addColorStop(1, "#8a5e08");
+    c.fillStyle = bg; c.beginPath(); c.moveTo(-2.5, 1); c.bezierCurveTo(-3, 6, -6, 9, -7.5, 12); c.lineTo(7.5, 12); c.bezierCurveTo(6, 9, 3, 6, 2.5, 1); c.closePath(); c.fill();
+    c.strokeStyle = "#6a4a06"; c.lineWidth = 0.8; c.stroke();
+    c.fillStyle = "#6a4a06"; c.beginPath(); c.arc(0, 12.8, 1.8, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
   _star(c, cx, cy, r) {
     if (r < 0.6) return;
     c.save();
@@ -316,7 +473,7 @@ export class ClubArt {
     });
   }
   ticketWidth(t, size = "s", maxNameW = 0) {
-    if (Number(t.season) === 2) return size === "l" ? 330 : (size === "m" ? 36 : 18) + this._ticketName(t, size, maxNameW, [0, 0, 0]).w;
+    if (fancySeason(t)) return size === "l" ? 330 : (size === "m" ? 36 : 18) + (Number(t.season) === 3 ? this._xmasRib(size) : 0) + this._ticketName(t, size, maxNameW, [0, 0, 0]).w;
     if (isStoryT(t)) return (size === "l" ? 44 : size === "m" ? 24 : 12) + this._ticketName(t, size, storyNameW(t, size, maxNameW), [0, 0, 0]).w;   // 追加(1.7.4)
     return this.ticketPad(size) + this._ticketName(t, size, maxNameW, [0, 0, 0]).w;
   }

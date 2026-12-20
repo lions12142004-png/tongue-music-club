@@ -623,9 +623,14 @@ export class Story {
     }
     this._btn(R(130, 360, 650, 52), final ? "ライブを始める" : "試練に挑戦する", () => (final ? this.begin_final() : this.begin_trial()), "pink", F.m_md);
     if (!final) {
-      this._btn(R(130, 422, 318, 44), "リハーサル", () => this.begin_rehearsal(), "paper", F.m_sm);
+      // 修正(1.7.9): 下の段を3つに分けて、まん中に「あらすじ」（最初に出た説明書きとメンバー紹介を、いつでも見られる）
+      this._btn(R(130, 422, 206, 44), "リハーサル", () => this.begin_rehearsal(), "paper", F.m_sm);
+      this._btn(R(352, 422, 206, 44), "あらすじ", () => this.open_prologue(), "paper", F.m_sm);
+      this._btn(R(574, 422, 206, 44), "受付へ戻る", () => this.app.go("LOBBY", "fade"), "wood", F.m_sm);
+    } else {
+      this._btn(R(130, 422, 318, 44), "あらすじ", () => this.open_prologue(), "paper", F.m_sm);
       this._btn(R(462, 422, 318, 44), "受付へ戻る", () => this.app.go("LOBBY", "fade"), "wood", F.m_sm);
-    } else this._btn(R(296, 422, 318, 44), "受付へ戻る", () => this.app.go("LOBBY", "fade"), "wood", F.m_sm);
+    }
   }
 
   // ---- 追加(1.7.5): あらすじ（いちばん最初だけ。文は story.json の prologue） ----
@@ -635,6 +640,8 @@ export class Story {
     const src = d.d.prologue || [];
     return src.map((x) => (typeof x === "string" ? { text: x } : x)).map((x) => ({ ...x, text: d.fill(x.text || "", ex) }));
   }
+  // 追加(1.7.9): 入口の「あらすじ」ボタンから（あらすじ → メンバー紹介 → 入口に戻る）
+  open_prologue() { this.prologue_page = 0; this._prologue_all = false; this._go("prologue"); }
   _prologue_done() {
     if (this.st && !this.st.prologue_seen) { this.st.prologue_seen = true; this.saver.save(this.uid, this.st); }
     this._go("hub");
