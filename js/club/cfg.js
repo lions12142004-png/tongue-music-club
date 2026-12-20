@@ -6,7 +6,7 @@
 export const DIR = "assets/club/";
 export const TITLE_SE_SPARK = "spark.m4a";            // PC版：電気バチバチ_効果音ラボ.mp3
 export const TITLE_SE_LIGHTS_ON = "lights_on.m4a";    // PC版：スポットライトが当たる_効果音ラボ.mp3
-export const TITLE_BGM = "../audio/menuet.m4a";       // 修正(1.6.7): メヌエット（7曲目と同じ音声）。前は交響曲第25番
+export const TITLE_BGM = "../audio/kanki.m4a";        // 修正(1.8.8): 歓喜の歌（9曲目と同じ音声）。前はメヌエット
 export const TITLE_NEON_FONT = "neon_font.ttf";
 export const TITLE_BG_LIT_IMG = "bg_lit.png";
 export const TITLE_BG_DARK_IMG = "bg_dark.png";

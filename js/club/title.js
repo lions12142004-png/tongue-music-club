@@ -1,12 +1,14 @@
 // =====================================================
 // title.js — タイトル画面「Tongue Music Club」（PC版 StageBand / TitleScene の移植）
 //   DARK（待機）→ POWERUP（復旧演出）→ READY（準備完了）。絵はコードで描き、重い処理は起動時に1回だけ
+//   追加(1.8.7): クリスマスの飾り付け（タイトル画面だけ。ほかの画面の背景・バンドは今までどおり）。1.8.8 でツリーは外した
 // =====================================================
 import { W, H, TAU, Rect, Rng, Surface, Font, draw, transform, mix, scaleCol, clamp01, radialGlow, softBlur, toneSurface, fromImage, GOTHIC, css } from "./pg.js";
 import * as C from "./cfg.js";
 import { Audience } from "./crowd.js";
 
 const rot = (vx, vy, deg) => { const a = deg * Math.PI / 180; return [vx * Math.cos(a) + vy * Math.sin(a), -vx * Math.sin(a) + vy * Math.cos(a)]; };
+const scaleColCss = (c, k) => css(scaleCol(c, k));
 const toneLit = (c) => [Math.trunc(c[0]), Math.trunc(c[1]), Math.trunc(c[2])];
 function toneDark(c) {
   const [r, g, b] = c, gray = 0.30 * r + 0.59 * g + 0.11 * b, s = C.TITLE_DARK_SATURATION, br = C.TITLE_DARK_BRIGHTNESS, [tr, tg, tb] = C.TITLE_DARK_TINT;
@@ -37,12 +39,14 @@ export { toneLit, toneDark };
 // =====================================================
 export class StageBand {
   static CW = 240; static CH = 272; static GY = 264;
-  constructor(faces) {
+  constructor(faces, { xmas = false } = {}) {
     this.members = []; this._dark = null;
     for (const cfg of C.TITLE_BAND) {
       try {
         const sp = this._build_member(cfg, faces[cfg.face]);
-        this.members.push({ cfg, sprite: sp, x: cfg.x ?? 400, foot_y: C.TITLE_STAGE_FLOOR_Y + 4 + (cfg.foot_dy || 0) });
+        // 追加(1.8.7): タイトル用に、サンタの帽子をかぶった絵も作っておく（ほかの画面は sprite のまま）
+        let xs = null; if (xmas) { try { xs = this._build_member(cfg, faces[cfg.face], true); } catch (e) { console.warn("[バンド] サンタの帽子", e); } }
+        this.members.push({ cfg, sprite: sp, xmas_sprite: xs, x: cfg.x ?? 400, foot_y: C.TITLE_STAGE_FLOOR_Y + 4 + (cfg.foot_dy || 0) });
       } catch (e) { console.warn("[バンド] メンバーを描けませんでした", cfg.face, e); }
     }
     const rank = { drums: 0, vocal: 2 };
@@ -64,7 +68,7 @@ export class StageBand {
     } catch {}
     return [0, 0, w, h];
   }
-  _build_member(cfg, face) {
+  _build_member(cfg, face, santa = false) {
     const { CW, CH, GY } = StageBand, cx = Math.floor(CW / 2);
     // 2倍の大きさで描いて縮小する（縮小後もスマホの高精細画面できれいに見えるよう、解像度は2倍のまま）
     const c = new Surface(CW, CH, { alpha: true, res: 2 });
@@ -92,6 +96,8 @@ export class StageBand {
       draw.circle(c, [40, 30, 30], [fcx - 16, fcy - 4], 5); draw.circle(c, [40, 30, 30], [fcx + 16, fcy - 4], 5);
     }
     const hs = cfg.hat_scale ?? 1, hx = fcx + (cfg.hat_dx || 0), brimY = fcy - D * 0.36 + (cfg.hat_dy || 0);
+    if (santa) { this._santa_hat(c, hx, brimY, D, hs, (cfg.x ?? 400) < 400 ? -1 : 1); this._paint_instrument(c, inst, cx, GY); }
+    else {
     const cw_ = D * 0.80 * hs, ch_ = D * 0.46 * hs;
     const crown = new Rect(Math.trunc(hx - cw_ / 2), Math.trunc(brimY - ch_), Math.trunc(cw_), Math.trunc(ch_ + 4));
     draw.rect(c, suit, crown, 0, Math.trunc(14 * hs));
@@ -101,8 +107,38 @@ export class StageBand {
     draw.ellipse(c, suit, [Math.trunc(hx - bw_ / 2), Math.trunc(brimY - bh_ / 2), Math.trunc(bw_), Math.trunc(bh_)]);
     draw.ellipse(c, shade, [Math.trunc(hx - bw_ / 2), Math.trunc(brimY - bh_ / 2), Math.trunc(bw_), Math.trunc(bh_)], 1);
     this._paint_instrument(c, inst, cx, GY);
+    }
     const k = C.TITLE_BAND_SCALE * (cfg.scale ?? 1);
     return transform.smoothscale(c, [Math.max(8, Math.trunc(CW * k)), Math.max(8, Math.trunc(CH * k))], 2);
+  }
+  // 追加(1.8.7): サンタの帽子（赤い三角が横にたれて、先に白いぽんぽん。下に白いふわふわの帯）。d は先がたれる向き
+  _santa_hat(c, hx, brimY, D, hs, d) {
+    const x = c.x, k = hs, bw = D * 1.06 * k, by = brimY - 2 * k;
+    x.save();
+    // 赤い三角
+    const g = x.createLinearGradient(hx - bw / 2, 0, hx + bw / 2, 0);
+    g.addColorStop(0, d < 0 ? "#ff5a64" : "#b8121e"); g.addColorStop(0.5, "#e42634"); g.addColorStop(1, d < 0 ? "#b8121e" : "#ff5a64");
+    x.fillStyle = g; x.beginPath();
+    x.moveTo(hx - d * bw * 0.44, by);
+    x.bezierCurveTo(hx - d * bw * 0.40, by - 30 * k, hx - d * 6 * k, by - 42 * k, hx + d * 18 * k, by - 40 * k);
+    x.bezierCurveTo(hx + d * 36 * k, by - 38 * k, hx + d * 46 * k, by - 26 * k, hx + d * 48 * k, by - 12 * k);
+    x.lineTo(hx + d * 40 * k, by - 12 * k);
+    x.bezierCurveTo(hx + d * 36 * k, by - 22 * k, hx + d * 28 * k, by - 24 * k, hx + d * 24 * k, by - 20 * k);
+    x.bezierCurveTo(hx + d * bw * 0.42, by - 12 * k, hx + d * bw * 0.46, by - 6 * k, hx + d * bw * 0.44, by);
+    x.closePath(); x.fill();
+    x.strokeStyle = "rgba(110,0,12,0.75)"; x.lineWidth = 1.5; x.stroke();
+    // しわ（明るい筋）
+    x.strokeStyle = "rgba(255,160,170,0.55)"; x.lineWidth = 2; x.beginPath(); x.moveTo(hx - d * 14 * k, by - 6 * k); x.quadraticCurveTo(hx - d * 6 * k, by - 28 * k, hx + d * 14 * k, by - 36 * k); x.stroke();
+    // 白いふわふわの帯
+    x.fillStyle = "#fbfbf8"; x.strokeStyle = "rgba(170,175,195,0.9)"; x.lineWidth = 1.2;
+    x.beginPath(); x.roundRect(hx - bw / 2, by - 6 * k, bw, 15 * k, 7.5 * k); x.fill(); x.stroke();
+    x.fillStyle = "rgba(200,205,220,0.7)";
+    for (let i = 0; i < 9; i++) { x.beginPath(); x.arc(hx - bw / 2 + 8 * k + i * (bw - 16 * k) / 8, by + 1.5 * k + (i % 2 ? 2 : -2) * k, 1.6 * k, 0, TAU); x.fill(); }
+    // ぽんぽん
+    const px = hx + d * 46 * k, py = by - 10 * k, pr = 9 * k;
+    const pg = x.createRadialGradient(px - 3 * k, py - 3 * k, 1, px, py, pr); pg.addColorStop(0, "#ffffff"); pg.addColorStop(1, "#d8dbe6");
+    x.fillStyle = pg; x.beginPath(); x.arc(px, py, pr, 0, TAU); x.fill(); x.strokeStyle = "rgba(160,165,185,0.9)"; x.stroke();
+    x.restore();
   }
   _paint_instrument(c, inst, cx, GY) {
     const sil = C.TITLE_COL_SILHOUETTE, body = C.TITLE_COL_CURTAIN_DARK, rim = C.TITLE_COL_CURTAIN_LIGHT, wood = [64, 22, 30];
@@ -170,6 +206,7 @@ export class TitleScene {
     this._build_fx();
     this._build_show(faces);
     this._build_ready_bg();
+    this._build_xmas();
     this._build_ui();
     this.active = true; this.bgm_playing = false; this.spark_loop_on = false;
     this.restart();
@@ -625,7 +662,8 @@ export class TitleScene {
     this.curtain_rect = new Rect(X0, C.TITLE_STAGE_TOP + 22, X1 - X0, C.TITLE_STAGE_FRONT_Y - C.TITLE_STAGE_TOP - 20);
     this.curtain_lit = this._paint_curtain(toneLit);
     this.bg_dark.blit(this._paint_curtain(toneDark), this.curtain_rect.topleft);
-    this.band = new StageBand(faces || {});
+    this.band = new StageBand(faces || {}, { xmas: true });
+    this.xmas_band = this.band.members.map((m) => m.xmas_sprite || m.sprite);   // 追加(1.8.7): タイトルはサンタの帽子
     const br = this.btn_rect, blocked = [[br.x - 34, br.y - 12, br.w + 68, H - br.y + 12]];
     this.msg_plate = new Surface(br.w + 110, 24, { alpha: true });
     draw.rect(this.msg_plate, [0, 0, 0, 130], [0, 0, br.w + 110, 24], 0, 8);
@@ -696,6 +734,233 @@ export class TitleScene {
     });
   }
 
+
+  // =====================================================
+  // 追加(1.8.7): クリスマスの飾り付け（タイトル画面だけ）
+  //   動かない絵は起動時に2枚（バンドの後ろ・手前）に描いておく。電球・ツリーの星・窓の雪だけ毎フレーム描く
+  //   暗い間（DARK）は、照明が消えたときと同じ色味にした絵を使い、電球は消えている
+  // =====================================================
+  _build_xmas() {
+    try {
+      this.xmas_bulbs = [];
+      const back = new Surface(W, H, { alpha: true }), front = new Surface(W, H, { alpha: true });
+      this._xmas_paint_back(back); this._xmas_paint_front(front);
+      const dk = (s) => toneSurface(s, C.TITLE_DARK_SATURATION, C.TITLE_DARK_BRIGHTNESS, C.TITLE_DARK_TINT);
+      this.xmas_back = { lit: back, dark: dk(back) }; this.xmas_front = { lit: front, dark: dk(front) };
+      const cols = { r: [255, 70, 80], g: [80, 240, 120], b: [90, 170, 255], y: [255, 214, 90], w: [255, 246, 220], p: [255, 120, 200] };
+      this.xmas_glow = {}; this.xmas_core = {};
+      for (const [k, col] of Object.entries(cols)) { this.xmas_glow[k] = radialGlow(11, scaleCol(col, 0.75), 1.8); this.xmas_core[k] = col; }
+      this.xmas_star_glow = radialGlow(40, [190, 160, 70], 1.7);
+      const rng = new Rng(1225);
+      this.snow = []; for (let i = 0; i < 26; i++) this.snow.push([rng.uniform(0, 1), rng.uniform(0, 1), rng.uniform(10, 22), rng.uniform(0, TAU), rng.uniform(0.8, 1.6)]);
+    } catch (e) { console.warn("[クリスマス] 飾りを描けませんでした", e); this.xmas_back = this.xmas_front = null; this.xmas_bulbs = []; }
+  }
+  _draw_xmas_layer(screen, layer, lit) {
+    if (!layer) return;
+    if (lit <= 0) screen.blit(layer.dark, [0, 0]);
+    else if (lit >= 1) screen.blit(layer.lit, [0, 0]);
+    else { screen.blit(layer.dark, [0, 0]); screen.blit(layer.lit, [0, 0], null, null, lit); }
+  }
+  // たるんだ線の上の点（a から b へ、真ん中が sag だけ下がる）
+  _sag_pts(a, b, sag, n) {
+    const pts = [];
+    for (let i = 0; i <= n; i++) { const u = i / n; pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u + sag * 4 * u * (1 - u)]); }
+    return pts;
+  }
+  _along(pts, step) {   // 折れ線を step ごとに区切った点と向き
+    const out = []; let carry = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], L = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0);
+      let d = carry; while (d <= L) { const u = d / Math.max(1e-6, L); out.push([x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, ang]); d += step; }
+      carry = d - L;
+    }
+    return out;
+  }
+  // 赤と緑の輪飾り（紙の輪をつないだ鎖）を、a から b へ swags 回たるませてかける
+  _paper_chain(s, a, b, swags, sag, size = 1) {
+    const x = s.x, cols = [["#e0283a", "#8e0f1c", "#ff7c86"], ["#1f9a44", "#0d5222", "#7fe39a"]];
+    let idx = 0;
+    for (let i = 0; i < swags; i++) {
+      const p0 = [a[0] + (b[0] - a[0]) * i / swags, a[1] + (b[1] - a[1]) * i / swags], p1 = [a[0] + (b[0] - a[0]) * (i + 1) / swags, a[1] + (b[1] - a[1]) * (i + 1) / swags];
+      for (const [px, py, ang] of this._along(this._sag_pts(p0, p1, sag, 24), 5.2 * size)) {
+        const [c0, c1, c2] = cols[idx++ % 2], vert = idx % 2 === 0;
+        x.save(); x.translate(px, py); x.rotate(ang);
+        x.lineWidth = 1.9 * size; x.strokeStyle = c1; x.beginPath();
+        if (vert) x.ellipse(0, 0, 1.7 * size, 3.6 * size, 0, 0, TAU); else x.ellipse(0, 0, 3.9 * size, 2.4 * size, 0, 0, TAU);
+        x.stroke(); x.lineWidth = 1.1 * size; x.strokeStyle = c0; x.stroke();
+        x.strokeStyle = c2; x.lineWidth = 0.7 * size; x.beginPath();
+        if (vert) x.ellipse(0, 0, 1.7 * size, 3.6 * size, 0, Math.PI * 1.1, Math.PI * 1.5); else x.ellipse(0, 0, 3.9 * size, 2.4 * size, 0, Math.PI * 1.1, Math.PI * 1.6);
+        x.stroke(); x.restore();
+      }
+      // つなぎ目に赤いリボンの小さなちょう結び
+      this._mini_bow(s, p0[0], p0[1], size);
+    }
+    this._mini_bow(s, b[0], b[1], size);
+  }
+  _mini_bow(s, cx, cy, k = 1) {
+    const x = s.x; x.save(); x.translate(cx, cy); x.scale(k, k);
+    x.fillStyle = "#d8202e"; x.strokeStyle = "#7a0a14"; x.lineWidth = 0.6;
+    for (const d of [-1, 1]) { x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(d * 5, -5, d * 6, 0); x.quadraticCurveTo(d * 5, 3, 0, 0); x.fill(); x.stroke();
+      x.beginPath(); x.moveTo(0, 0); x.lineTo(d * 3, 6); x.lineTo(d * 1.2, 5.5); x.closePath(); x.fill(); }
+    x.fillStyle = "#ff5562"; x.beginPath(); x.arc(0, 0, 1.6, 0, TAU); x.fill(); x.restore();
+  }
+  // 電球のコード（暗い線）と、電球の台を描き、電球の場所を覚える。kinds の色を順番に使う
+  _light_string(s, pts, step, kinds, group = 0) {
+    draw.lines(s, [28, 34, 26], false, pts.map(([px, py]) => [px, py]), 1);
+    let i = 0;
+    for (const [px, py] of this._along(pts, step)) {
+      const k = kinds[i % kinds.length];
+      draw.circle(s, [70, 74, 64], [Math.round(px) - 0.5, Math.round(py) + 0.5], 1.4);
+      this.xmas_bulbs.push({ x: px, y: py + 2.2, k, ph: (i * 2.399 + group * 1.3) % TAU, sp: 1.6 + (i % 3) * 0.55, g: group, i });
+      i++;
+    }
+  }
+  _holly(s, cx, cy, k = 1, rot = 0) {
+    const x = s.x; x.save(); x.translate(cx, cy); x.rotate(rot); x.scale(k, k);
+    const leaf = (r) => { x.save(); x.rotate(r); x.beginPath(); x.moveTo(0, 0);
+      x.bezierCurveTo(3, -4, 7, -3, 9, -5.5); x.lineTo(10, -2.5); x.bezierCurveTo(12.5, -2.5, 14, -1, 16, -1.6); x.lineTo(14.5, 1.6); x.bezierCurveTo(11, 4, 5, 4, 0, 0); x.closePath();
+      x.fillStyle = "#1f7a32"; x.fill(); x.strokeStyle = "#0c3d17"; x.lineWidth = 0.7; x.stroke();
+      x.strokeStyle = "rgba(170,240,170,0.55)"; x.lineWidth = 0.5; x.beginPath(); x.moveTo(1.5, 0); x.lineTo(13, -0.8); x.stroke(); x.restore(); };
+    leaf(-0.2); leaf(Math.PI + 0.3); leaf(-1.7);
+    for (const [bx, by] of [[-1.6, 1.6], [2.2, 2.2], [0.4, -1.6]]) { x.fillStyle = "#d61c2c"; x.beginPath(); x.arc(bx, by, 2.4, 0, TAU); x.fill(); x.fillStyle = "rgba(255,200,200,0.8)"; x.beginPath(); x.arc(bx - 0.7, by - 0.7, 0.7, 0, TAU); x.fill(); }
+    x.restore();
+  }
+  _wreath(s, cx, cy, r) {
+    const x = s.x;
+    for (let i = 0; i < 36; i++) {
+      const a = i / 36 * TAU, px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+      x.save(); x.translate(px, py); x.rotate(a + (i % 2 ? 0.9 : -0.6));
+      x.fillStyle = i % 3 === 0 ? "#2e8f40" : i % 3 === 1 ? "#1c6a2c" : "#3fa552";
+      x.beginPath(); x.ellipse(0, 0, r * 0.42, r * 0.2, 0, 0, TAU); x.fill(); x.restore();
+    }
+    for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + 0.4; x.fillStyle = "#e0283a"; x.beginPath(); x.arc(cx + Math.cos(a) * r * 1.02, cy + Math.sin(a) * r * 1.02, r * 0.13, 0, TAU); x.fill(); }
+    x.fillStyle = "#f2c440"; for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + 1.2; x.beginPath(); x.arc(cx + Math.cos(a) * r * 0.86, cy + Math.sin(a) * r * 0.86, r * 0.09, 0, TAU); x.fill(); }
+    // 下に大きな赤いリボン
+    x.save(); x.translate(cx, cy + r * 0.95); x.scale(r / 10, r / 10);
+    x.fillStyle = "#d8202e"; x.strokeStyle = "#7a0a14"; x.lineWidth = 0.4;
+    for (const d of [-1, 1]) { x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(d * 6, -6, d * 7.5, 0); x.quadraticCurveTo(d * 6, 3.5, 0, 0); x.fill(); x.stroke();
+      x.beginPath(); x.moveTo(-0.5 * d, 0.5); x.lineTo(d * 4, 9); x.lineTo(d * 2, 8.4); x.lineTo(d * 1.2, 10); x.lineTo(0.6 * d, 1); x.closePath(); x.fill(); x.stroke(); }
+    x.fillStyle = "#ff5562"; x.beginPath(); x.arc(0, 0, 1.8, 0, TAU); x.fill(); x.restore();
+  }
+  _present(s, x0, yb, w, h, col, rib) {
+    const x = s.x, y0 = yb - h;
+    const g = x.createLinearGradient(x0, 0, x0 + w, 0); g.addColorStop(0, scaleColCss(col, 1.15)); g.addColorStop(1, scaleColCss(col, 0.7));
+    x.fillStyle = g; x.fillRect(x0, y0 + 3, w, h - 3);
+    x.fillStyle = scaleColCss(col, 1.25); x.fillRect(x0 - 1.5, y0, w + 3, 4.5);                     // ふた
+    x.fillStyle = "rgba(0,0,0,0.25)"; x.fillRect(x0, y0 + 4.5, w, 1.5);
+    x.fillStyle = rib; x.fillRect(x0 + w / 2 - 1.8, y0, 3.6, h); x.fillRect(x0, y0 + 3 + (h - 3) * 0.45, w, 3);
+    this._mini_bow(s, x0 + w / 2, y0 - 0.5, Math.max(0.7, w / 26));
+    x.strokeStyle = "rgba(0,0,0,0.35)"; x.lineWidth = 0.8; x.strokeRect(x0 + 0.4, y0 + 3.4, w - 0.8, h - 3.8);
+  }
+  _xmas_paint_back(s) {
+    const x = s.x, X0 = C.TITLE_STAGE_X0, X1 = C.TITLE_STAGE_X1, TOP = C.TITLE_STAGE_TOP, FRONT = C.TITLE_STAGE_FRONT_Y, FLOOR = C.TITLE_FLOOR_Y;
+    // ① 看板のまわりの電球（マーキー）
+    const [ncx, ncy] = C.TITLE_NEON_CENTER, bw = C.TITLE_NEON_MAX_W + 40, bh = 76, bl = ncx - bw / 2, bt = ncy - bh / 2;
+    const marquee = [[bl + 6, bt - 4], [bl + bw - 6, bt - 4]], mq2 = [[bl + 6, bt + bh + 3], [bl + bw - 6, bt + bh + 3]];
+    this._light_string(s, marquee, 14, ["y", "w"], 1); this._light_string(s, mq2, 14, ["w", "y"], 1);
+    // ② ステージの上に、赤と緑の輪飾り
+    this._paper_chain(s, [X0 - 18, TOP + 2], [X1 + 18, TOP + 2], 4, 15, 1.05);
+    // ③ ステージの両わきの柱に、イルミネーション（上から下へ）
+    for (const cx of [X0 - 10, X1 + 10]) this._light_string(s, [[cx, TOP + 6], [cx, FRONT - 6]], 12, ["r", "g", "y", "b"], 2);
+    // ④ ステージの前（エプロン）に、たるませた電球の列
+    for (let i = 0; i < 5; i++) {
+      const a = [X0 - 18 + (X1 - X0 + 36) * i / 5, FRONT + 5], b = [X0 - 18 + (X1 - X0 + 36) * (i + 1) / 5, FRONT + 5];
+      this._light_string(s, this._sag_pts(a, b, 10, 16), 11, ["r", "g", "b", "y", "p"], 3);
+    }
+    // ⑤ 壁の上（天井ぎわ）の輪飾り
+    this._paper_chain(s, [0, 18], [X0 - 22, 18], 2, 12, 0.95);
+    this._paper_chain(s, [X1 + 22, 18], [W, 18], 2, 12, 0.95);
+    // ⑥ 客席の壁ぞいのイルミネーション（左：窓の下、右：扉の上）
+    this._light_string(s, this._sag_pts([0, FLOOR - 80], [72, FLOOR - 80], 8, 12), 10, ["g", "r", "y", "b"], 4);
+    this._light_string(s, this._sag_pts([X1 + 20, 196], [W, 196], 12, 16), 10, ["b", "y", "r", "g"], 4);
+    // ⑦ 扉にリース
+    this._wreath(s, 736, 246, 13);
+    // ⑧ 窓の雪（下に積もった雪と、窓わくの上の雪）
+    const [fx, fy, fw, fh] = [28, 150, 78, 104], gx = fx + 6, gy = fy + 6, gw = fw - 12, gh = fh - 12;
+    x.save(); x.beginPath(); x.rect(gx, gy, gw, gh); x.clip();
+    x.fillStyle = "rgba(236,242,255,0.95)"; x.beginPath(); x.moveTo(gx, gy + gh);
+    for (let i = 0; i <= 10; i++) x.lineTo(gx + gw * i / 10, gy + gh - 7 - 3 * Math.sin(i * 1.7) - (i % 3));
+    x.lineTo(gx + gw, gy + gh); x.closePath(); x.fill();
+    for (const [tx, th] of [[gx + 14, 18], [gx + 46, 24]]) { x.fillStyle = "rgba(40,70,60,0.9)"; x.beginPath(); x.moveTo(tx, gy + gh - 6 - th); x.lineTo(tx + 7, gy + gh - 6); x.lineTo(tx - 7, gy + gh - 6); x.closePath(); x.fill();
+      x.fillStyle = "rgba(240,246,255,0.9)"; x.beginPath(); x.moveTo(tx, gy + gh - 6 - th); x.lineTo(tx + 3, gy + gh - 6 - th * 0.55); x.lineTo(tx - 3, gy + gh - 6 - th * 0.55); x.closePath(); x.fill(); }
+    x.restore();
+    x.fillStyle = "#f4f7ff"; x.beginPath(); x.roundRect(fx - 4, fy - 4, fw + 8, 6, 3); x.fill();
+    x.beginPath(); x.roundRect(fx - 5, fy + fh - 2, fw + 10, 5, 2.5); x.fill();
+    for (const [dx, r] of [[8, 3], [30, 4], [55, 3.2], [70, 2.6]]) { x.beginPath(); x.arc(fx + dx, fy + fh, r, Math.PI, TAU); x.fill(); }
+    // ⑨ 窓のわくにも小さな輪飾り
+    this._paper_chain(s, [fx - 2, fy - 2], [fx + fw + 2, fy - 2], 2, 9, 0.75);
+    // ⑩ 右の壁に「Merry Christmas」の小さな看板
+    const sx = 736, sy = 150;
+    x.save(); x.fillStyle = "#2a0a12"; x.strokeStyle = "#f2c440"; x.lineWidth = 1.5; x.beginPath(); x.roundRect(sx - 52, sy - 15, 104, 30, 6); x.fill(); x.stroke();
+    x.font = `italic bold 15px ${C.TITLE_NEON_SYSFONTS}`; x.textAlign = "center"; x.textBaseline = "middle";
+    x.textAlign = "left";
+    let fs = 15; const fit = () => { x.font = `italic bold ${fs}px ${C.TITLE_NEON_SYSFONTS}`; return x.measureText("Merry ").width + x.measureText("Christmas").width; };
+    while (fs > 9 && fit() > 94) fs--;
+    const w1 = x.measureText("Merry ").width, w2 = x.measureText("Christmas").width, lx = sx - (w1 + w2) / 2;
+    x.shadowColor = "rgba(255,80,90,0.9)"; x.shadowBlur = 6; x.fillStyle = "#ff6a74"; x.fillText("Merry", lx, sy + 1);
+    x.shadowColor = "rgba(90,255,130,0.9)"; x.fillStyle = "#7dff9c"; x.fillText("Christmas", lx + w1, sy + 1);
+    x.restore();
+    this._holly(s, sx - 52, sy - 14, 0.75, -0.4); this._holly(s, sx + 52, sy - 14, 0.75, 0.4);
+    // ⑪ テーブルにヒイラギの飾り
+    for (const [tx, ty, sc] of C.TITLE_TABLES) { this._holly(s, tx - 14 * sc, ty - 3 * sc, 0.6 * sc, 0.2); this._holly(s, tx + 14 * sc, ty - 3 * sc, 0.6 * sc, -0.2); }
+  }
+  _xmas_paint_front(s) {
+    const FLOOR = C.TITLE_FLOOR_Y;
+    // 修正(1.8.8): ツリーとツリーの下のプレゼントはなし
+    this.tree = null;
+    // ③ ステージ前の右すみにポインセチア
+    this._poinsettia(s, 676, FLOOR - 2);
+    this._present(s, 652, FLOOR - 2, 17, 13, [214, 40, 56], "#1f9a44");
+  }
+  _star_shape(x, cx, cy, ro, ri, fill, edge) {
+    x.save(); x.beginPath();
+    for (let i = 0; i < 10; i++) { const r = i % 2 ? ri : ro, a = -Math.PI / 2 + i * Math.PI / 5; x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+    x.closePath(); const g = x.createRadialGradient(cx - 2, cy - 2, 1, cx, cy, ro); g.addColorStop(0, "#fffbe0"); g.addColorStop(1, fill);
+    x.fillStyle = g; x.fill(); x.strokeStyle = edge; x.lineWidth = 1; x.stroke(); x.restore();
+  }
+  _poinsettia(s, cx, yb) {
+    const x = s.x;
+    x.fillStyle = "#b8862a"; x.beginPath(); x.moveTo(cx - 10, yb - 14); x.lineTo(cx + 10, yb - 14); x.lineTo(cx + 8, yb); x.lineTo(cx - 8, yb); x.closePath(); x.fill();
+    x.fillStyle = "#e0283a"; x.fillRect(cx - 10, yb - 14, 20, 3);
+    const leaf = (a, r, col) => { x.save(); x.translate(cx, yb - 24); x.rotate(a); x.fillStyle = col; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(r * 0.45, -r * 0.28, r, 0); x.quadraticCurveTo(r * 0.45, r * 0.28, 0, 0); x.fill(); x.restore(); };
+    for (let i = 0; i < 6; i++) leaf(i / 6 * TAU + 0.3, 16, "#1f6a2c");
+    for (let i = 0; i < 7; i++) leaf(i / 7 * TAU, 13, i % 2 ? "#d61c2c" : "#f03a48");
+    for (let i = 0; i < 5; i++) leaf(i / 5 * TAU + 0.6, 8, "#ff5a66");
+    x.fillStyle = "#f2c440"; for (const [dx, dy] of [[0, 0], [2, 1.5], [-2, 1], [1, -2]]) { x.beginPath(); x.arc(cx + dx, yb - 24 + dy, 1.2, 0, TAU); x.fill(); }
+  }
+  // 窓の外に降る雪（毎フレーム）
+  _draw_window_snow(screen, lit) {
+    if (!this.snow) return;
+    const gx = 34, gy = 156, gw = 66, gh = 92, x = screen.x, t = this.t;
+    x.save(); x.beginPath(); x.rect(gx, gy, gw, gh); x.clip();
+    x.fillStyle = `rgba(240,244,255,${0.5 + 0.4 * lit})`;
+    for (const [u, v, sp, ph, r] of this.snow) {
+      const yy = gy + ((v * gh + t * sp) % gh), xx = gx + ((u * gw + 4 * Math.sin(t * 0.8 + ph)) % gw + gw) % gw;
+      x.beginPath(); x.arc(xx, yy, r, 0, TAU); x.fill();
+    }
+    x.restore();
+  }
+  // イルミネーション（毎フレーム）。照明がつくと、色とりどりにまたたく
+  _draw_xmas_lights(screen, lit) {
+    if (!this.xmas_bulbs || !this.xmas_bulbs.length) return;
+    const t = this.t, on = clamp01((lit - 0.3) / 0.5);
+    const x = screen.x;
+    if (on > 0.02 && this.tree) {   // てっぺんの星の光
+      const k = on * (0.75 + 0.25 * Math.sin(t * 2.4)), hr = Math.floor(this.xmas_star_glow.get_width() / 2);
+      this._blit_add(screen, this.xmas_star_glow, [this.tree.x - hr, this.tree.top + 2 - hr], k);
+    }
+    for (const b of this.xmas_bulbs) {
+      let k;
+      if (b.g === 1) k = 0.35 + 0.65 * (((Math.floor(t * 4) + b.i) % 3) === 0 ? 1 : 0.25);    // 看板の電球は順番に光が流れる
+      else k = 0.45 + 0.55 * Math.max(0, Math.sin(t * b.sp + b.ph));
+      k *= on;
+      const col = this.xmas_core[b.k] || [255, 255, 255];
+      if (k > 0.04) { const g = this.xmas_glow[b.k], hr = Math.floor(g.get_width() / 2); this._blit_add(screen, g, [Math.round(b.x) - hr, Math.round(b.y) - hr], k); }
+      const dim = scaleCol(col, 0.28), c = k > 0.04 ? mix(dim, col, Math.min(1, k * 1.1)) : dim;
+      x.fillStyle = css(c); x.beginPath(); x.ellipse(b.x, b.y, 1.6, 2.1, 0, 0, TAU); x.fill();
+    }
+  }
+
   // ---------- 描画 ----------
   _blit_add(dst, src, pos, k) { if (k <= 0.02) return; dst.blit(src, pos, null, "add", Math.min(1, k)); }
   _blit_alpha(dst, src, pos, k) { if (k <= 0.02) return; dst.blit(src, pos, null, null, Math.min(1, k)); }
@@ -706,8 +971,11 @@ export class TitleScene {
     else if (lit >= 1) screen.blit(this.bg_lit, [0, 0]);
     else { screen.blit(this.bg_dark, [0, 0]); screen.blit(this.bg_lit, [0, 0], null, null, lit); }
     if (!baked) this._draw_moon(screen);
-    if (lit >= 1 && this.curtain_p > 0) this.band.draw(screen);
+    this._draw_window_snow(screen, lit);                       // 追加(1.8.7)
+    this._draw_xmas_layer(screen, this.xmas_back, lit);       // 追加(1.8.7): 輪飾り・看板の電球の台・リースなど
+    if (lit >= 1 && this.curtain_p > 0) this.band.draw(screen, this.xmas_band);
     if (lit > 0 && this.curtain_p < 1) this._draw_curtain(screen, lit);
+    this._draw_xmas_layer(screen, this.xmas_front, lit);      // 追加(1.8.7): ツリー・プレゼント・ポインセチア（バンドより手前）
     if (lit < 0.9 && this.motes.length) {
       const t = this.t;
       for (const mt of this.motes) {
@@ -744,6 +1012,7 @@ export class TitleScene {
       draw.line(screen, col, [x, y], [Math.trunc(p[0] - p[2] * tail), Math.trunc(p[1] - p[3] * tail)], 1);
       if (k > 0.3) screen.fill(col, [x - 1, y - 1, 2, 2]);
     }
+    this._draw_xmas_lights(screen, lit);                       // 追加(1.8.7): イルミネーション（照明がつくと光る）
     if (this.state === "READY") this.crowd.draw_people(screen);
     this._draw_ui(screen);
     if (this.flash > 0.02) { const v = Math.trunc(C.TITLE_FLASH_STRENGTH * this.flash * this.flash); if (v > 0) screen.fill([v, v, v], null, "add"); }
