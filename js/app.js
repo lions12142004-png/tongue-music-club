@@ -12,7 +12,7 @@ import { Sync } from "./sync.js";
 import { SYNC } from "./config.js";
 import { initClub, ClubScenes, ClubPlay } from "./club/scenes.js";   // 追加(1.5.0): Tongue Music Club の演出
 
-export const APP_VERSION = "1.8.6";
+export const APP_VERSION = "1.8.7";
 const MODEL_VERSION = "html2-rfsvm";     // 学習方法を変えたら上げる（保存してある特徴量から自動で学習し直す）
 const FEAT_VERSIONS = ["feat21-v1", "html1-feat21"];   // 特徴量の版（変えたら先頭に足す。古い特徴量は読まずに測り直しへ）
 const MOCK = new URLSearchParams(location.search).has("mock");
@@ -77,9 +77,12 @@ const SONGS_PLAYABLE = [
   // 追加(1.6.9): 8曲目「エンターテイナー」（曲の長さ 約94.8秒。最後のノーツは 93.6秒で終わる）
   { title: "エンターテイナー", audio: "assets/audio/entertainer.m4a", beatmap: BM + "track14.json", end_time: 94300,
     beatmaps: { EASY: BM + "track14_easy.json", NORMAL: BM + "track14.json", HARD: BM + "track14_hard.json" } },
+  // 追加(1.8.7): 9曲目「歓喜の歌」（曲の長さ 約104.6秒。最後のノーツは 101.2秒で終わる）
+  { title: "歓喜の歌", audio: "assets/audio/kanki.m4a", beatmap: BM + "track15.json", end_time: 103500,
+    beatmaps: { EASY: BM + "track15_easy.json", NORMAL: BM + "track15.json", HARD: BM + "track15_hard.json" } },
 ];
 const SONGS = SONGS_PLAYABLE.map((s) => ({ ...s, enabled: true })).concat(
-  ["仮の曲9", "仮の曲10", "仮の曲11", "仮の曲12"]
+  ["仮の曲10", "仮の曲11", "仮の曲12"]
     .map((title) => ({ title, audio: "assets/audio/elise2.m4a", beatmap: BM + "track6.json", end_time: 120000, enabled: false })));
 // 追加(1.5.12): その曲・難易度の譜面ファイル
 export const beatmapFor = (song) => (song.beatmaps && song.beatmaps[song.diff || "NORMAL"]) || song.beatmap;
